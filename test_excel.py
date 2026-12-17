@@ -72,7 +72,7 @@ def verify(base, native, n):
                     seen.add(key)
                     assert row[0] == f"run{n}_{int(row[1])}.pdf"
                     assert row[8] == (
-                        "Nok" if row[1] % 5 == 1 and key[1] == "1" else "Ok"
+                        "Nok" if row[1] % 5 == 1 and key[1] in ("1", 1) else "Ok"
                     )
             p = xml(f"pivotTables/pivotTable{i}")
             assert [int(x.get("x")) for x in p.find("{*}rowFields")] == [

@@ -58,6 +58,17 @@ def rows(stream):
             del node.getparent()[0]
 
 
+def point_order(value):
+    """Physical journal order, including auxiliary and the two sides of A."""
+    from engicom_core import APOYO_IDS
+
+    if value in APOYO_IDS:
+        return (0, APOYO_IDS.index(value))
+    if isinstance(value, (int, float)) or str(value).isdecimal():
+        return (1, float(value))
+    return (2, str(value))
+
+
 def record_cache(src, out, path, table, axis, filters, expected):
     # Only categorical fields need dictionaries. Stream numeric values and filenames.
     books = {i: {} for i in filters}
@@ -108,7 +119,7 @@ def record_cache(src, out, path, table, axis, filters, expected):
     data = [
         (p, a, total / n if n else None, hi, lo)
         for (p, a), (total, n, hi, lo) in sorted(
-            groups.items(), key=lambda item: (item[0][0], books[axis][item[0][1]])
+            groups.items(), key=lambda item: (item[0][0], point_order(item[0][1]))
         )
     ]
     return headers, books, selected, count, data, blanks, numeric
@@ -183,28 +194,34 @@ def pivot(n, axis, headers, books, selected, data):
     add(
         p,
         "location",
-        ref=f"A33:E{34+max(1,len(data))}",
+        ref=f"A{33-len(selected)}:E{34+max(1,len(data))}",
         firstHeaderRow=1,
-        firstDataRow=2,
+        firstDataRow=2 + len(selected),
         firstDataCol=2,
-        rowPageCount=len(selected),
-        colPageCount=int(bool(selected)),
     )
+    positions = {}
     fields = add(p, "pivotFields", count=len(headers))
     for j in range(len(headers)):
         field = add(
             fields, "pivotField", showAll=0, defaultSubtotal=0, compact=0, outline=0
         )
         if j in selected:
-            field.set("axis", "axisPage")
+            field.set("axis", "axisCol")
         if j in (1, axis):
             field.set("axis", "axisRow")
         if j in (6, 9, 10):
             field.set("dataField", "1")
         if books.get(j):
             items = add(field, "items", count=len(books[j]))
-            for v, i in books[j].items():
-                add(items, "item", x=i)
+            order = list(books[j])
+            if j in (1, axis):
+                order.sort(key=point_order)
+                positions[j] = {v: k for k, v in enumerate(order)}
+                field.set("sortType", "manual")
+            for v in order:
+                item = add(items, "item", x=books[j][v])
+                if j in selected and v != selected[j]:
+                    item.set("h", "1")
 
     axes = add(p, "rowFields", count=2)
     for j in (1, axis):
@@ -215,19 +232,23 @@ def pivot(n, axis, headers, books, selected, data):
     for piece, point, *_ in data:
         item = add(items, "i", r=int(piece == last))
         if piece != last:
-            add(item, "x", v=books[1][piece])
-        add(item, "x", v=books[axis][point])
+            add(item, "x", v=positions[1][piece])
+        add(item, "x", v=positions[axis][point])
         last = piece
-    add(add(p, "colFields", count=1), "field", x=-2)
+    # Page filters can collapse several characteristics into one average when
+    # the slicer is cleared. Column dimensions keep each selection separate.
+    dimensions = add(p, "colFields", count=len(selected) + 1)
+    for j in (*selected, -2):
+        add(dimensions, "field", x=j)
     cols = add(p, "colItems", count=3)
-    if selected:
-        pages = add(p, "pageFields", count=len(selected))
-        for j, v in selected.items():
-            add(pages, "pageField", fld=j, item=books[j][v], hier=-1)
     fields = add(p, "dataFields", count=3)
     formats = add(p, "chartFormats", count=3)
     for i, (j, name, agg, _) in enumerate(MEASURES):
-        add(add(cols, "i", i=i), "x", v=i)
+        col = add(cols, "i", i=i, r=len(selected) if i else 0)
+        if not i:
+            for j, v in selected.items():
+                add(col, "x", v=books[j][v])
+        add(col, "x", v=i)
         add(fields, "dataField", fld=j, name=name, subtotal=agg)
         fmt = add(formats, "chartFormat", chart=0, format=i, series=1)
         refs = add(
@@ -276,7 +297,9 @@ def chart(title, n, data, filename):
             if r[idx] is None or (idx == 0 and k and data[k - 1][0] == r[0]):
                 continue
             add(add(cache, "pt", idx=k), "v").text = str(
-                int(r[idx]) if idx == 0 else r[idx]
+                int(r[idx])
+                if idx == 0 or (idx == 1 and isinstance(r[idx], float))
+                else r[idx]
             )
 
     end = 34 + max(1, len(data))
@@ -360,8 +383,8 @@ def sheet(title, axis, data, selected):
             )
         ],
     )
-    for r, (j, value) in enumerate(selected.items(), 32 - len(selected)):
-        row(r, ["Característica" if j == 5 else "Área", value])
+    for r, (j, value) in enumerate(selected.items(), 33 - len(selected)):
+        row(r, [None, None, "Característica" if j == 5 else "Área", value])
     row(33, [None, None, "Valores"])
     row(34, ["Pieza", axis] + [m[1] for m in MEASURES], True)
     for i, record in enumerate(data, 35):
@@ -388,7 +411,10 @@ def slicer_cache(n, name, header, values, selected, j):
         "items",
         count=len(values),
     )
-    for v, i in sorted(values.items(), key=lambda kv: (kv[0] is None, kv[0])):
+    for v, i in sorted(
+        values.items(),
+        key=lambda kv: point_order(kv[0]) if j in (1, 3, 4) else (kv[0] is None, kv[0]),
+    ):
         item = add(items, "i", x=i)
         if j not in selected or v == selected[j]:
             item.set("s", "1")

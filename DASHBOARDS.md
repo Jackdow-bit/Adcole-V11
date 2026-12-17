@@ -1,8 +1,10 @@
 # Dashboards de Excel
 
+**Fase 2** — Consultar [resultados industriales y protocolo de validación](INDUSTRIAL.md) y [despliegue temporal](STREAMLIT_PR1.md). Las cifras de ocho mediciones por pieza de esta página son históricas.
+
 En Exportar, «Incluir dashboards dinámicos de Excel» activa las cuatro hojas. Si la integración lanza una excepción, se conserva el XLSX original y se muestra un aviso. Desmarcar la casilla permite obtenerlo también si el problema aparece solo al abrir Excel.
 
-[Libro de prueba](examples/Engicom_Acumulado.xlsx) con 15 piezas sintéticas, 450 mediciones, dos líneas, dos características por familia y dos áreas de chatter de levas. Conservar el nombre al descargar para comprobar la referencia de PivotChart.
+[Libro de prueba](examples/Engicom_Acumulado.xlsx) con 15 piezas sintéticas, 5.970 mediciones, dos líneas, 16 levas y dos áreas de chatter de levas. Conservar el nombre al descargar para comprobar la referencia de PivotChart.
 
 ## Implementación
 
@@ -10,9 +12,9 @@ La referencia tenía tres PivotTables, tres PivotCharts, tres cachés, cuatro se
 
 Tras cerrar openpyxl se copian las partes originales y se generan relaciones, tipos de contenido, extensiones, estilos de segmentador, tablas dinámicas y gráficas. Cada caché se reconstruye leyendo en secuencia el XML del detalle del mismo libro. La memoria crece con los bytes del libro, valores distintos y puntos de la vista inicial. No volver a guardar con openpyxl porque elimina extensiones.
 
-Cada vista inicia con la primera característica y, si corresponde, su área. Una selección múltiple o varias lecturas del mismo punto pueden combinar unidades, mediciones o tolerancias. Mantener seleccionada una sola característica y área y consultar el detalle para lecturas repetidas. Los huecos se dejan vacíos. La clasificación se conserva desde el PDF.
+Cada vista inicia con la primera característica y, si corresponde, su área. Desde la fase 2 las características y áreas seleccionadas se separan por columnas. Consultar el detalle para lecturas repetidas de una misma clave. Los huecos se dejan vacíos. La clasificación se conserva desde el PDF.
 
-## Rendimiento
+## Rendimiento de la fase 1 (ee690d5)
 
 Una ejecución por caso y modo en procesos Linux independientes, SQLite en memoria, ocho mediciones sintéticas por pieza. Tiempo de exportación sin carga PDF, máximo RSS del proceso incluida la importación y tamaño en bytes. La densidad de un PDF industrial puede ser mucho mayor.
 

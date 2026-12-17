@@ -204,8 +204,13 @@ def main():
             dashboards=x.checkbox('Incluir dashboards dinámicos de Excel',value=True,help='Desmarca para descargar las siete hojas originales.')
             if x.button('Preparar Excel completo'):
                 with st.spinner('Generando Excel en modo escritura secuencial...'):
+                    st.session_state.pop('engicom_exports',None)
                     warnings=[]
-                    st.session_state['engicom_exports']={'scope':scope,'dashboards':dashboards,'xlsx':export_excel(db,scope,dashboards=dashboards,on_warning=warnings.append),'warnings':warnings}
+                    data=export_excel(db,scope,dashboards=dashboards,on_warning=warnings.append)
+                    st.session_state['engicom_exports']={
+                        'scope':scope, 'dashboards':dashboards,
+                        'xlsx':data, 'warnings':warnings,
+                    }
             if y.button('Preparar dashboard PDF'):
                 with st.spinner('Generando PDF ejecutivo...'):
                     st.session_state['engicom_exports']={'scope':scope,'pdf':export_pdf(db,scope,topn)}
