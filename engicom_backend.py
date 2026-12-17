@@ -134,7 +134,7 @@ def metrics(db,scope):
     ps=piece_status(db,scope)
     n=len(ps);bad=int(ps.Resultado.eq('Nok').sum()) if n else 0;good=n-bad
     rows=scoped(db,"SELECT COUNT(*) AS total, SUM(CASE WHEN result='Nok' THEN 1 ELSE 0 END) AS nok FROM measurements WHERE {filter} AND family!='Chatter Journal Ford'",scope).iloc[0]
-    total=int(rows['total'] or 0); nok=int(rows['nok'] or 0)
+    total=int(rows['total']) if pd.notna(rows['total']) else 0; nok=int(rows['nok']) if pd.notna(rows['nok']) else 0
     m=[('Total de piezas analizadas',n),('Piezas con resultado OK (todas las caracterist. OK)',good),('Piezas con resultado NOK (al menos una caracterist. NOK)',bad),('Porcentaje de Rechazo',round(100*bad/n,2) if n else 0),('FTQ (First Time Quality)',round(100*good/n,2) if n else 0),('Total de características/mediciones analizadas',total),('Características con resultado OK',total-nok),('Características con resultado NOK',nok),('% Características OK',round(100*(total-nok)/total,2) if total else 0),('% Características NOK',round(100*nok/total,2) if total else 0),('--- DESGLOSE DE RECHAZOS POR COMPONENTE ---',None)]
     comps=[('Piezas con fallas en APOYOS (Total)',('Apoyos','Chatter apoyos')),('  -> Rechazo Dimensional (Pestaña Apoyos)',('Apoyos',)),('  -> Rechazo por Chatter (Pestaña Chatter apoyos)',('Chatter apoyos',)),('Piezas con fallas en LEVAS (Total)',('Levas','chatter Levas')),('  -> Rechazo Dimensional (Pestaña Levas)',('Levas',)),('  -> Rechazo por Chatter (Pestaña chatter Levas)',('chatter Levas',))]
     for label,families in comps:
@@ -199,19 +199,68 @@ def export_excel(db,scope):
     from openpyxl import Workbook
     out=io.BytesIO();wb=Workbook(write_only=True)
     summary,reg,ps=metrics(db,scope);caps=capability(db,scope)
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    from openpyxl.formatting.rule import CellIsRule
+    from functools import lru_cache
+    @lru_cache(maxsize=32)
+    def palette(kind):
+        colors={'header':('17365D','FFFFFF'), 'section':('D6E4F5','17365D'),
+                'ok':('E2F0D9','166534'), 'nok':('FCE8E6','9C0006'),
+                'even':('EAF0F7','24364B'), 'odd':('FFFFFF','24364B')}
+        bg,fg=colors[kind]
+        return Font(name='Calibri',size=11,color=fg,bold=kind in ('header','section','ok','nok')),PatternFill('solid',fgColor=bg)
+    def styled(ws,value,kind,fmt=None,left=False):
+        cell=WriteOnlyCell(ws,value=None if pd.isna(value) else value)
+        cell.font,cell.fill=palette(kind)
+        cell.alignment=Alignment(horizontal='left' if left else 'center',vertical='center',wrap_text=kind=='header')
+        if fmt:cell.number_format=fmt
+        return cell
+    def setup(name,headers,widths,freeze='C2'):
+        ws=wb.create_sheet(name[:31]);ws.freeze_panes=freeze
+        ws.sheet_view.showGridLines=False
+        ws.sheet_properties.tabColor='17365D' if name!='Nok' else 'C00000'
+        ws.row_dimensions[1].height=30
+        for i,width in enumerate(widths,1):ws.column_dimensions[get_column_letter(i)].width=width
+        ws.append([styled(ws,h,'header') for h in headers])
+        return ws
     def frame_sheet(name,df):
-        ws=wb.create_sheet(name[:31]);ws.append(list(df.columns))
-        for values in df.itertuples(index=False,name=None):
-            ws.append([None if pd.isna(x) else x for x in values])
+        ws=setup(name,list(df.columns),[88,20],freeze='A2')
+        for n,(label,value) in enumerate(df.itertuples(index=False,name=None),2):
+            low=str(label).lower()
+            kind='section' if str(label).startswith('---') else ('even' if n%2==0 else 'odd')
+            status=kind
+            if kind!='section':
+                if 'nok' in low or 'rechazo' in low or 'fallas' in low:
+                    status='nok' if pd.notna(value) and value>0 else 'ok'
+                elif 'resultado ok' in low or '% características ok' in low:status='ok'
+            percent='%' in low or 'porcentaje' in low or 'ftq' in low
+            if percent and pd.notna(value):value=float(value)/100
+            ws.append([styled(ws,label,kind,left=True),styled(ws,value,status,'0.00%' if percent else '#,##0')])
+        ws.auto_filter.ref=f'A1:B{len(df)+1}'
+    piece_results=dict(zip(ps['Pieza'],ps['Resultado']))
+    detail_headers=['Nombre del archivo','Pieza','Línea','Leva','Apoyo','Caracteristica','Medicion','Area','Resultado','Min','Max','Resultado pieza']
+    def detail_sheet(name,rows):
+        ws=setup(name,detail_headers,[42,13,16,12,12,34,18,24,16,18,18,20])
+        count=1
+        for r in rows:
+            count+=1
+            base='even' if count%2==0 else 'odd'
+            piece_result=piece_results.get(r[1],'Sin identificar')
+            def status_kind(value):
+                return {'ok':'ok','nok':'nok'}.get(str(value).strip().lower(),base)
+            cells=[]
+            for i,value in enumerate(tuple(r)+(piece_result,),1):
+                kind=status_kind(piece_result) if i in (2,12) else status_kind(r[8]) if i in (6,7,9) else base
+                cells.append(styled(ws,value,kind,'0.000000' if i in (7,10,11) else None,left=i in (1,6,8)))
+            ws.append(cells)
+        ws.auto_filter.ref=f'A1:L{count}'
     for fam in ['Apoyos','Levas','chatter Levas','Chatter apoyos']:
-        ws=wb.create_sheet(fam[:31]);ws.append(['Nombre del archivo','Pieza','Línea','Leva','Apoyo','Caracteristica','Medicion','Area','Resultado','Min','Max'])
-        for r in db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
-            FROM measurements WHERE (line=? OR ?='Acumulado') AND family=? ORDER BY piece""",(scope,scope,fam)):
-            ws.append(r)
-    ws=wb.create_sheet('Nok');ws.append(['Nombre del archivo','Pieza','Línea','Leva','Apoyo','Caracteristica','Medicion','Area','Resultado','Min','Max'])
-    for r in db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
-            FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece""",(scope,scope)):
-        ws.append(r)
+        detail_sheet(fam,db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
+            FROM measurements WHERE (line=? OR ?='Acumulado') AND family=? ORDER BY piece""",(scope,scope,fam)))
+    detail_sheet('Nok',db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
+            FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece""",(scope,scope)))
     # Exclude the REG 5 detail block only from the Excel executive summary.
     reg5_detail = summary['Metrica'].str.contains('DETALLE ESPECÍFICO REG 5', regex=False, na=False) | summary['Metrica'].str.contains('(5) 301-400 UPR', regex=False, na=False)
     frame_sheet('Resumen ejecutivo',summary.loc[~reg5_detail])
@@ -250,9 +299,8 @@ def export_excel(db,scope):
             elif 5<=i<=10:cell.number_format='0.000000'
             elif i==11:cell.number_format='0.00%'
             elif i>=12:cell.number_format='0.00'
-            if i in (3,4) and value is not None and value>0:
-                cell.font=Font(name='Calibri',size=11,bold=True,color='9C0006')
-                cell.fill=PatternFill('solid',fgColor='FCE8E6')
+            if i in (3,4,11) and value is not None:
+                cell.font,cell.fill=palette('nok' if value>0 else 'ok')
             cells.append(cell)
         ws.append(cells)
     ws.auto_filter.ref=f'A1:M{len(report)+1}'
