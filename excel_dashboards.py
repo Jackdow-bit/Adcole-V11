@@ -72,6 +72,12 @@ def point_order(value):
 def record_cache(src, out, path, table, axis, filters, expected):
     # Only categorical fields need dictionaries. Stream numeric values and filenames.
     books = {i: {} for i in filters}
+    if axis == 4:
+        with src.open(path) as scan:
+            it = rows(scan)
+            next(it)
+            values = {record[axis] for record in it}
+        books[axis] = {v: i for i, v in enumerate(sorted(values, key=point_order))}
     selected = {}
     groups = {}
     blanks = set()
@@ -287,11 +293,11 @@ def chart(title, n, data, filename):
     line = add(plot, "lineChart")
     add(line, "grouping", val="standard")
 
-    def style(node, color):
-        ln = add(add(node, "spPr"), "ln", A, w=22000)
+    def style(node, color, measurement):
+        ln = add(add(node, "spPr"), "ln", A, w=22000 if measurement else 15000)
         add(add(ln, "solidFill"), "srgbClr", val=color)
         marker = add(node, "marker")
-        add(marker, "symbol", val="circle")
+        add(marker, "symbol", val="circle" if measurement else "none")
         add(marker, "size", val=4)
         props = add(marker, "spPr")
         add(add(props, "solidFill", A), "srgbClr", val=color)
@@ -311,12 +317,12 @@ def chart(title, n, data, filename):
     for i, (_, label, _, color) in enumerate(MEASURES):
         fmt = add(formats, "pivotFmt")
         add(fmt, "idx", val=i)
-        style(fmt, color)
+        style(fmt, color, i == 0)
         ser = add(line, "ser")
         add(ser, "idx", val=i)
         add(ser, "order", val=i)
         add(add(ser, "tx"), "v").text = label
-        style(ser, color)
+        style(ser, color, i == 0)
         cats = add(add(ser, "cat"), "multiLvlStrRef")
         add(cats, "f").text = f"'{title}'!$A$35:$B${end}"
         cache = add(cats, "multiLvlStrCache")
@@ -341,7 +347,9 @@ def chart(title, n, data, filename):
         add(ax, "delete", val=0)
         add(ax, "axPos", val=pos)
         if i == 2:
-            add(ax, "majorGridlines")
+            grid = add(ax, "majorGridlines")
+            gridline = add(add(grid, "spPr"), "ln", A, w=6350)
+            add(add(gridline, "solidFill"), "srgbClr", val="D9E2EC")
         title_node = add(ax, "title")
         rich = add(add(title_node, "tx"), "rich")
         add(rich, "bodyPr", A)
@@ -524,7 +532,7 @@ def integrate(base, filename):
             styles,
             "EB79DEF2-80B8-43e5-95BD-54CBDDF9020C",
             "slicerStyles",
-            defaultSlicerStyle="SlicerStyleLight2",
+            defaultSlicerStyle="SlicerStyleLight1",
         )
         serial = 0
         for n, family in enumerate(
@@ -614,7 +622,7 @@ def integrate(base, filename):
                     cache=name,
                     caption=label,
                     rowHeight=215900,
-                    style="SlicerStyleLight2",
+                    style="SlicerStyleLight1",
                 )
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
