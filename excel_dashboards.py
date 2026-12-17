@@ -146,7 +146,7 @@ def definition(n, source, headers, books, count, blanks, numeric):
         shared = add(field, "sharedItems")
         if j in (6, 9, 10):
             field.set("numFmtId", "0")
-            shared.attrib.update(count="0", containsString="0", containsNumber="1", containsNonDate="1", containsMixedTypes="0", containsSemiMixedTypes="0")
+            shared.attrib.update(dict(count="0", containsString="0", containsNumber="1", containsNonDate="1", containsMixedTypes="0", containsSemiMixedTypes="0"))
         vals = books.get(j, {})
         if j in books:
             shared.set("count", str(len(vals)))
