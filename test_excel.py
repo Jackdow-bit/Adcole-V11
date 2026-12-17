@@ -46,7 +46,12 @@ def verify(base, native, n):
         }
         for i in range(1, 5):
             d = xml(f"pivotCache/pivotCacheDefinition{i}")
-            assert d.get("refreshOnLoad") == "1"
+            assert d.get("refreshOnLoad") == "0"
+            assert d.get("saveData") == "1"
+            for j in (6, 9, 10):
+                shared = d.find("{*}cacheFields")[j][0]
+                assert shared.get("containsNumber") == "1"
+                assert shared.get("containsString") == "0"
             assert d.find(".//{*}worksheetSource").get("name") == xml(
                 f"tables/table{i}"
             ).get("displayName")
