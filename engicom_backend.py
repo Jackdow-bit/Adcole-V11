@@ -198,7 +198,6 @@ def export_excel(db,scope):
             FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece""",(scope,scope)):
         ws.append(r)
     frame_sheet('Resumen ejecutivo',summary)
-    frame_sheet('Resumen REG 5',reg)
     frame_sheet('Pp_Ppk',caps)
     wb.save(out);out.seek(0);return out.getvalue()
 
