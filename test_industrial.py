@@ -372,4 +372,4 @@ if __name__ == "__main__":
     else:
         for arg in sys.argv[1:]:
             folder = Path(arg)
-            verify(folder / "Engicom_Acumulado.xlsx", range(1, int(folder.name) + 1))
+            verify(folder / "Engicom_Acumulado.xlsx", range(1, (int(folder.name) if folder.name.isdecimal() else 15) + 1))
