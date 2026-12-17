@@ -65,9 +65,8 @@ def spec(area,apoyo,char):
 
 def row(file,piece,leva,apoyo,char,value,area,family=''):
     val=num(value); mn,mx=spec(area,apoyo,char); result='Nok' if '#' in str(value) else 'Ok'
-    if np.isfinite(val) and ((np.isfinite(mn) and val < mn) or (np.isfinite(mx) and val > mx)):result='Nok'
-    limits={'cl':CL,'ca':CA,'cf':CF}.get(family,{})
-    if family and char in limits and np.isfinite(val) and (val>=limits[char] if family=='cl' else val>limits[char]):result='Nok'
+    # Official NOK classification comes exclusively from the source PDF marker (#).
+    # Drawing limits remain available for capability and visualization, not rejection.
     return {'Nombre del archivo':file,'Pieza':piece,'Leva':leva,'Apoyo':apoyo,'Caracteristica':char,'Medicion':val,'Area':area,'Resultado':result,'Min':mn,'Max':mx,'Raw':str(value)}
 
 def parse_pdf(name,blob,piece):
