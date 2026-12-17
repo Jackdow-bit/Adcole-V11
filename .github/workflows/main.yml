@@ -1,9 +1,6 @@
 name: Generar Excel ADCOLE
 
 on:
-  push:
-    branches:
-      - feature/excel-native-pivot-dashboards
   workflow_dispatch:
 
 permissions:
@@ -15,8 +12,10 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Descargar codigo
+      - name: Descargar codigo de pruebas
         uses: actions/checkout@v4
+        with:
+          ref: feature/excel-native-pivot-dashboards
 
       - name: Configurar Python
         uses: actions/setup-python@v5
@@ -39,5 +38,3 @@ jobs:
 
       - name: Validar archivo generado
         run: python test_industrial.py salida
-        
-        
