@@ -64,41 +64,55 @@ def pdf_count(paths):
 
 def process(paths,db,gage_line1='8377',gage_line2='8375',progress=None):
     import pdfplumber
-    total=pdf_count(paths); done=0; duplicates=0; failures=0
+    total=pdf_count(paths); done=0; duplicates=0; failures=0; accepted=0
     for filename,blob,read_error in iter_pdfs(paths):
         done+=1
         if read_error or blob is None:
-            db.execute('INSERT INTO pieces(filename,line,gage,error) VALUES(?,?,?,?)',(filename,'Sin identificar','',read_error));failures+=1
-            continue
-        digest=hashlib.sha256(blob).hexdigest()
-        if db.execute('SELECT 1 FROM pieces WHERE digest=?',(digest,)).fetchone():
-            duplicates+=1;continue
-        try:
-            with pdfplumber.open(io.BytesIO(blob)) as pdf:
-                header=(pdf.pages[0].extract_text() or '') + '\n' + ((pdf.pages[1].extract_text() or '')[:600] if len(pdf.pages)>1 else '')
-            line,gage=classify(header,gage_line1,gage_line2)
-            cursor=db.execute('INSERT INTO pieces(filename,line,gage,digest) VALUES(?,?,?,?)',(filename,line,gage,digest))
-            piece=cursor.lastrowid
-            parsed,err=parse_pdf(filename,blob,piece)
-            # Fuente única de límites: tablas de especificación del dibujo en engicom_core.
-            # Nunca reemplazar criterios del dibujo por tolerancias del PDF Adcole.
-            if err:db.execute('UPDATE pieces SET error=? WHERE id=?',(err,piece));failures+=1
-            batch=[]
-            for family,rows in parsed.items():
-                for r in rows:
-                    batch.append((piece,filename,line,family,str(r['Leva']) if r['Leva'] is not None else None,r['Apoyo'],r['Caracteristica'],None if pd.isna(r['Medicion']) else float(r['Medicion']),r['Area'],r['Resultado'],None if pd.isna(r['Min']) else float(r['Min']),None if pd.isna(r['Max']) else float(r['Max'])))
-            if batch:db.executemany('INSERT INTO measurements VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',batch)
-            db.execute('UPDATE pieces SET nrows=? WHERE id=?',(len(batch),piece))
-            if not batch and not err:db.execute('UPDATE pieces SET error=? WHERE id=?',('No se extrajeron mediciones',piece));failures+=1
-        except Exception as exc:
-            db.execute('INSERT OR IGNORE INTO pieces(filename,line,gage,digest,error) VALUES(?,?,?,?,?)',(filename,'Sin identificar','',digest,str(exc)))
-            failures+=1
-        finally:
-            del blob
-        if done%25==0:db.commit();gc.collect()
+            db.execute('INSERT INTO pieces(filename,line,gage,error) VALUES(?,?,?,?)',(filename,'Sin identificar','',read_error));db.commit();failures+=1
+        else:
+            digest=hashlib.sha256(blob).hexdigest()
+            existing=db.execute('SELECT id,nrows,error FROM pieces WHERE digest=?',(digest,)).fetchone()
+            if existing and existing[1]>0 and existing[2] is None:
+                duplicates+=1
+            else:
+                for attempt in range(2):
+                    try:
+                        db.execute('SAVEPOINT pdf_unit')
+                        if existing:
+                            db.execute('DELETE FROM measurements WHERE piece=?',(existing[0],))
+                            db.execute('DELETE FROM pieces WHERE id=?',(existing[0],))
+                        with pdfplumber.open(io.BytesIO(blob)) as pdf:
+                            header=(pdf.pages[0].extract_text() or '') + '\n' + ((pdf.pages[1].extract_text() or '')[:600] if len(pdf.pages)>1 else '')
+                        line,gage=classify(header,gage_line1,gage_line2)
+                        cursor=db.execute('INSERT INTO pieces(filename,line,gage,digest) VALUES(?,?,?,?)',(filename,line,gage,digest))
+                        piece=cursor.lastrowid
+                        parsed,err=parse_pdf(filename,blob,piece)
+                        # Fuente única de límites: tablas de especificación del dibujo en engicom_core.
+                        # Nunca reemplazar criterios del dibujo por tolerancias del PDF Adcole.
+                        if err:raise ValueError(err)
+                        batch=[]
+                        for family,rows in parsed.items():
+                            for r in rows:
+                                batch.append((piece,filename,line,family,str(r['Leva']) if r['Leva'] is not None else None,r['Apoyo'],r['Caracteristica'],None if pd.isna(r['Medicion']) else float(r['Medicion']),r['Area'],r['Resultado'],None if pd.isna(r['Min']) else float(r['Min']),None if pd.isna(r['Max']) else float(r['Max'])))
+                        if not batch:raise ValueError('No se extrajeron mediciones')
+                        if batch:db.executemany('INSERT INTO measurements VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',batch)
+                        db.execute('UPDATE pieces SET nrows=? WHERE id=?',(len(batch),piece))
+                        db.execute('RELEASE pdf_unit')
+                        db.commit();accepted+=1
+                        break
+                    except Exception as exc:
+                        db.execute('ROLLBACK TO pdf_unit')
+                        db.execute('RELEASE pdf_unit')
+                        db.rollback()
+                        if attempt==1:
+                            if existing:
+                                db.execute('UPDATE pieces SET error=? WHERE id=?',(str(exc),existing[0]))
+                            else:
+                                db.execute('INSERT INTO pieces(filename,line,gage,digest,error) VALUES(?,?,?,?,?)',(filename,'Sin identificar','',digest,str(exc)))
+                            db.commit();failures+=1
+        if done%25==0:gc.collect()
         if progress and (done%10==0 or done==total):progress(done,total,filename)
-    db.commit()
-    return {'total':total,'processed':done,'duplicates':duplicates,'failures':failures}
+    return {'total':total,'processed':done,'accepted':accepted,'duplicates':duplicates,'failures':failures}
 
 def where(scope,alias=''):
     prefix=(alias+'.') if alias else ''
