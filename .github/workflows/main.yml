@@ -1,0 +1,43 @@
+name: Generar Excel ADCOLE
+
+on:
+  push:
+    branches:
+      - feature/excel-native-pivot-dashboards
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generar-excel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Generar Excel de 15 piezas
+        run: python bench_industrial.py 15 salida
+
+      - name: Publicar Excel para descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: Engicom-Excel-Prueba
+          path: salida/Engicom_Acumulado.xlsx
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Validar archivo generado
+        run: python test_industrial.py salida
+        
+        
