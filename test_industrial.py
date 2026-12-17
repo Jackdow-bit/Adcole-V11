@@ -89,6 +89,11 @@ def verify_connections(z):
     assert {refs[x.get(RID)] for x in wb.find(".//{*}slicerCaches")} == {
         ("slicerCache", f"xl/slicerCaches/slicerCache{i}.xml") for i in range(1, 24)
     }
+    cap = links("xl/worksheets/sheet7.xml")
+    drawing = next(target for kind, target in cap.values() if kind == "drawing")
+    graph = next(target for kind, target in links(drawing).values() if kind == "chart")
+    assert E.fromstring(z.read(graph)).find(".//{*}barChart") is not None
+    assert len(z.namelist()) == len(set(z.namelist()))
     for n in range(1, 5):
         sheet = wb.find("{*}sheets")[6 + n]
         tab = 7 + n
@@ -97,14 +102,14 @@ def verify_connections(z):
         assert refs[sheet.get(RID)] == ("worksheet", path)
         rels = links(path)
         pivot = f"xl/pivotTables/pivotTable{n}.xml"
-        drawing = f"xl/drawings/drawing{n}.xml"
+        drawing = f"xl/drawings/drawing{n+10}.xml"
         assert len(rels) == 3
         assert set(rels.values()) == {
             ("pivotTable", pivot),
             ("drawing", drawing),
             ("slicer", f"xl/slicers/slicer{n}.xml"),
         }
-        assert list(links(drawing).values()) == [("chart", f"xl/charts/chart{n}.xml")]
+        assert list(links(drawing).values()) == [("chart", f"xl/charts/chart{n+10}.xml")]
         definition = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
         ref = wb.find(f".//{{*}}pivotCache[@cacheId='{n}']")
         assert refs[ref.get(RID)] == ("pivotCacheDefinition", definition)
@@ -187,7 +192,7 @@ def verify(path, pieces):
                 items = p.find("{*}pivotFields")[j].find("{*}items")
                 assert [shared[j][int(x.get("x"))] for x in items] == values
             panel = xml(f"slicers/slicer{n}")
-            draw = xml(f"drawings/drawing{n}")
+            draw = xml(f"drawings/drawing{n+10}")
             assert {x.get("name") for x in draw.findall(".//{*}slicer")} == {
                 x.get("name") for x in panel
             }
@@ -250,7 +255,7 @@ def verify(path, pieces):
             assert [(x[0], x[1]) for x in initial] == [
                 (i, k) for i in pieces for k in points
             ]
-            chart = xml(f"charts/chart{n}")
+            chart = xml(f"charts/chart{n+10}")
             assert chart.findtext("{*}pivotSource/{*}name").endswith(
                 wb.find("{*}sheets")[6 + n].get("name") + "!" + p.get("name")
             )
