@@ -146,7 +146,7 @@ def definition(n, source, headers, books, count, blanks, numeric):
         shared = add(field, "sharedItems")
         if j in (6, 9, 10):
             field.set("numFmtId", "0")
-            shared.attrib.update(dict(count="0", containsString="0", containsNumber="1", containsNonDate="1", containsMixedTypes="0", containsSemiMixedTypes="0"))
+            shared.attrib.update(dict(containsString="0", containsNumber="1", containsSemiMixedTypes="0"))
         vals = books.get(j, {})
         if j in books:
             shared.set("count", str(len(vals)))
@@ -160,7 +160,7 @@ def definition(n, source, headers, books, count, blanks, numeric):
                     containsSemiMixedTypes="1" if j in blanks else "0",
                 )
             )
-        if j == 1 and vals:
+        if j in (1, 3) and vals and all(isinstance(v, float) and v.is_integer() for v in vals):
             shared.set("containsInteger", "1")
         for v in vals:
             if v is None:
@@ -360,7 +360,7 @@ def chart(title, n, data, filename):
         add(ax, "crosses", val="min")
         if i == 1:
             add(ax, "noMultiLvlLbl", val=0)
-    add(add(ch, "legend"), "legendPos", val="b")
+    add(add(ch, "legend"), "legendPos", val="t")
     add(ch, "dispBlanksAs", val="gap")
     return space
 
