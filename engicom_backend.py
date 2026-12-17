@@ -197,7 +197,9 @@ def export_excel(db,scope):
     for r in db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
             FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece""",(scope,scope)):
         ws.append(r)
-    frame_sheet('Resumen ejecutivo',summary)
+    # Exclude the REG 5 detail block only from the Excel executive summary.
+    reg5_detail = summary['Metrica'].str.contains('DETALLE ESPECÍFICO REG 5', regex=False, na=False) | summary['Metrica'].str.contains('(5) 301-400 UPR', regex=False, na=False)
+    frame_sheet('Resumen ejecutivo',summary.loc[~reg5_detail])
     frame_sheet('Pp_Ppk',caps)
     wb.save(out);out.seek(0);return out.getvalue()
 
