@@ -17,7 +17,7 @@ C = O + "drawingml/2006/chart"
 A = O + "drawingml/2006/main"
 RID = "{" + R + "}id"
 MEASURES = [
-    (6, "Medición", "average", "0070C0"),
+    (6, "Promedio de Medicion", "average", "0070C0"),
     (10, "Espec. máxima", "max", "D82332"),
     (9, "Espec. mínima", "min", "BF9000"),
 ]
@@ -63,7 +63,7 @@ def point_order(value):
     from engicom_core import APOYO_IDS
 
     if value in APOYO_IDS:
-        return (0, APOYO_IDS.index(value))
+        return (0, len(APOYO_IDS) if value == "Aux:G" else APOYO_IDS.index(value))
     if isinstance(value, (int, float)) or str(value).isdecimal():
         return (1, float(value))
     return (2, str(value))
@@ -176,7 +176,7 @@ def definition(n, source, headers, books, count, blanks, numeric):
     return d
 
 
-def pivot(n, axis, headers, books, selected, data):
+def pivot(n, axis, headers, books, selected, data, fmt_id):
     p = root("pivotTableDefinition")
     p.attrib.update(
         dict(
@@ -254,7 +254,7 @@ def pivot(n, axis, headers, books, selected, data):
             for j, v in selected.items():
                 add(col, "x", v=books[j][v])
         add(col, "x", v=i)
-        add(fields, "dataField", fld=j, name=name, subtotal=agg, numFmtId=0)
+        add(fields, "dataField", fld=headers.index("Medicion") if i == 0 else j, name=name, subtotal=agg, numFmtId=fmt_id)
         fmt = add(formats, "chartFormat", chart=0, format=i, series=1)
         refs = add(
             add(fmt, "pivotArea", type="data", outline=0, fieldPosition=0),
@@ -338,10 +338,26 @@ def chart(title, n, data, filename):
         ax = add(plot, kind)
         add(ax, "axId", val=i)
         add(add(ax, "scaling"), "orientation", val="minMax")
+        add(ax, "delete", val=0)
         add(ax, "axPos", val=pos)
         if i == 2:
             add(ax, "majorGridlines")
+        title_node = add(ax, "title")
+        rich = add(add(title_node, "tx"), "rich")
+        add(rich, "bodyPr", A)
+        add(rich, "lstStyle", A)
+        para = add(rich, "p", A)
+        run = add(para, "r", A)
+        add(run, "rPr", A, sz=1100, b=1)
+        add(run, "t", A).text = ("Pieza / " + ("Apoyo" if n in (1, 4) else "Leva")) if i == 1 else "Medicion y limites"
+        add(title_node, "overlay", val=0)
+        if i == 2:
+            add(ax, "numFmt", formatCode="0.000000", sourceLinked=0)
+        add(ax, "majorTickMark", val="out")
+        add(ax, "minorTickMark", val="none")
+        add(ax, "tickLblPos", val="nextTo")
         add(ax, "crossAx", val=3 - i)
+        add(ax, "crosses", val="min")
         if i == 1:
             add(ax, "noMultiLvlLbl", val=0)
     add(add(ch, "legend"), "legendPos", val="b")
@@ -349,7 +365,7 @@ def chart(title, n, data, filename):
     return space
 
 
-def sheet(title, axis, data, selected):
+def sheet(title, axis, data, selected, detail_style):
     ws = root("worksheet")
     add(add(ws, "sheetPr"), "tabColor", rgb="FF17365D")
     add(
@@ -370,7 +386,7 @@ def sheet(title, axis, data, selected):
         for col, v in zip("ABCDEFGHIJKL", values):
             if v is None:
                 continue
-            cell = add(node, "c", r=col + str(r), s=int(header))
+            cell = add(node, "c", r=col + str(r), s=1 if header else detail_style if r >= 35 and col in "CDE" else 0)
             if isinstance(v, str):
                 cell.set("t", "inlineStr")
                 add(add(cell, "is"), "t").text = v
@@ -439,6 +455,20 @@ def integrate(base, filename):
             )
         }
         types, wb, rels, styles = parts.values()
+        numfmts = styles.find("{*}numFmts")
+        if numfmts is None:
+            numfmts = E.Element("{" + S + "}numFmts", count="0")
+            styles.insert(0, numfmts)
+        fmt_id = max({int(f.get("numFmtId")) for f in numfmts} | {163}) + 1
+        add(numfmts, "numFmt", numFmtId=fmt_id, formatCode="0.000000")
+        numfmts.set("count", str(len(numfmts)))
+        xfs = styles.find("{*}cellXfs")
+        detail_style = len(xfs)
+        xf = deepcopy(xfs[0])
+        xf.set("numFmtId", str(fmt_id))
+        xf.set("applyNumberFormat", "1")
+        xfs.append(xf)
+        xfs.set("count", str(len(xfs)))
         for p in src.namelist():
             if p not in parts:
                 with src.open(p) as a, out.open(p, "w") as b:
@@ -555,8 +585,8 @@ def integrate(base, filename):
                 definition_path,
                 definition(n, source, headers, books, count, blanks, numeric),
             )
-            write(pivot_path, pivot(n, axis, headers, books, selected, data))
-            write(ws, sheet(title, headers[axis], data, selected))
+            write(pivot_path, pivot(n, axis, headers, books, selected, data, fmt_id))
+            write(ws, sheet(title, headers[axis], data, selected, detail_style))
             write(graph, chart(title, n, data, filename))
             draw = E.parse(
                 str(Path(__file__).with_name("dashboard_drawing.xml"))
