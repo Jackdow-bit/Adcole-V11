@@ -347,6 +347,33 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None):
     structured_table(ws,headers,len(report)+1)
     if len(report):
         ws.conditional_formatting.add(f'L2:M{len(report)+1}',CellIsRule(operator='lessThan',formula=['1.33'],fill=PatternFill('solid',fgColor='FFF2CC')))
+    # Native editable capability chart, one bar per existing specification group.
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.series import DataPoint
+    if len(report):
+        ws.column_dimensions['O'].width=62
+        ws.column_dimensions['P'].width=14
+        # Write-only sheet: chart source is the original table, with multi-level
+        # area/characteristic labels; do not aggregate capability indices.
+        chart=BarChart()
+        chart.type='bar'
+        chart.title='Ppk por area y caracteristica'
+        chart.style=10
+        chart.y_axis.title='Area / Caracteristica'
+        chart.x_axis.title='Ppk'
+        chart.add_data(Reference(ws,min_col=13,min_row=1,max_row=len(report)+1),titles_from_data=True)
+        chart.set_categories(Reference(ws,min_col=1,max_col=2,min_row=2,max_row=len(report)+1))
+        chart.legend=None
+        chart.width=30
+        chart.height=max(12,min(65,0.65*len(report)+5))
+        chart.y_axis.scaling.orientation='maxMin'
+        chart.series[0].graphicalProperties.solidFill='0070C0'
+        for idx,value in enumerate(report['Ppk']):
+            if pd.notna(value):
+                point=DataPoint(idx=idx)
+                point.graphicalProperties.solidFill='C0504D' if value<1.33 else '548235'
+                chart.series[0].data_points.append(point)
+        ws.add_chart(chart,'O2')
     wb.save(out)
     base = out.getvalue()
     if not dashboards:
