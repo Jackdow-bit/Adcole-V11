@@ -141,11 +141,12 @@ def capability(db,scope):
     q='''SELECT area AS Area,characteristic AS Caracteristica,lsl AS Min,usl AS Max,
        COUNT(measurement) AS N, AVG(measurement) AS Media,
        SUM(measurement*measurement) AS squares,MIN(measurement) AS Mínimo,MAX(measurement) AS Máximo,
-       SUM(CASE WHEN result='Nok' THEN 1 ELSE 0 END) AS NOK
+       SUM(CASE WHEN result='Nok' THEN 1 ELSE 0 END) AS NOK,
+       COUNT(DISTINCT CASE WHEN result='Nok' THEN piece END) AS "Piezas NOK"
        FROM measurements WHERE {filter} AND family!='Chatter Journal Ford' AND measurement IS NOT NULL
        GROUP BY area,characteristic,lsl,usl'''
     d=scoped(db,q,scope)
-    if d.empty:return pd.DataFrame(columns=['Area','Caracteristica','N','Media','Desv. estándar','Mínimo','Máximo','Min','Max','NOK','% NOK','Pp','Ppk'])
+    if d.empty:return pd.DataFrame(columns=['Area','Caracteristica','N','Media','Desv. estándar','Mínimo','Máximo','Min','Max','NOK','Piezas NOK','% NOK','Pp','Ppk'])
     d['Desv. estándar']=np.sqrt(np.maximum(0,(d.squares-d.N*d.Media**2)/(d.N-1).replace(0,np.nan)))
     d['% NOK']=100*d.NOK/d.N
     def indexes(r):
@@ -200,7 +201,49 @@ def export_excel(db,scope):
     # Exclude the REG 5 detail block only from the Excel executive summary.
     reg5_detail = summary['Metrica'].str.contains('DETALLE ESPECÍFICO REG 5', regex=False, na=False) | summary['Metrica'].str.contains('(5) 301-400 UPR', regex=False, na=False)
     frame_sheet('Resumen ejecutivo',summary.loc[~reg5_detail])
-    frame_sheet('Pp_Ppk',caps)
+    # Management export: distinct rejected pieces versus rejected measurements.
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    from openpyxl.formatting.rule import CellIsRule
+    columns=['Area','Caracteristica','Piezas NOK','NOK','Min','Max','Mínimo','Máximo','Media','Desv. estándar','% NOK','Pp','Ppk']
+    headers=['Área','Característica','Piezas NOK','Característica NOK','Espec min','Espec max','Min','Max','Promedio','Desv est m','%nok','Pp','Ppk']
+    report=caps.sort_values(['Piezas NOK','NOK','Area','Caracteristica'],ascending=[False,False,True,True],kind='stable')[columns]
+    ws=wb.create_sheet('Pp_Ppk')
+    ws.freeze_panes='C2'
+    ws.sheet_view.showGridLines=False
+    for i,width in enumerate([22,36,16,22,16,16,16,16,16,16,14,12,12],1):
+        ws.column_dimensions[get_column_letter(i)].width=width
+    ws.row_dimensions[1].height=30
+    head=[]
+    for label in headers:
+        cell=WriteOnlyCell(ws,value=label)
+        cell.font=Font(name='Calibri',bold=True,color='FFFFFF',size=11)
+        cell.fill=PatternFill('solid',fgColor='17365D')
+        cell.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+        head.append(cell)
+    ws.append(head)
+    for rownum,values in enumerate(report.itertuples(index=False,name=None),2):
+        cells=[]
+        for i,value in enumerate(values,1):
+            value=None if pd.isna(value) else value
+            if i==11 and value is not None:value=float(value)/100
+            cell=WriteOnlyCell(ws,value=value)
+            cell.font=Font(name='Calibri',size=11,color='24364B',bold=i==3)
+            cell.fill=PatternFill('solid',fgColor='EAF0F7' if rownum%2==0 else 'FFFFFF')
+            cell.alignment=Alignment(horizontal='left' if i<=2 else 'right',vertical='center')
+            if i in (3,4):cell.number_format='#,##0'
+            elif 5<=i<=10:cell.number_format='0.000000'
+            elif i==11:cell.number_format='0.00%'
+            elif i>=12:cell.number_format='0.00'
+            if i in (3,4) and value is not None and value>0:
+                cell.font=Font(name='Calibri',size=11,bold=True,color='9C0006')
+                cell.fill=PatternFill('solid',fgColor='FCE8E6')
+            cells.append(cell)
+        ws.append(cells)
+    ws.auto_filter.ref=f'A1:M{len(report)+1}'
+    if len(report):
+        ws.conditional_formatting.add(f'L2:M{len(report)+1}',CellIsRule(operator='lessThan',formula=['1.33'],fill=PatternFill('solid',fgColor='FFF2CC')))
     wb.save(out);out.seek(0);return out.getvalue()
 
 def drawing_limits():
