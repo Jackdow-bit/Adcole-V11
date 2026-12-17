@@ -131,7 +131,8 @@ def definition(n, source, headers, books, count, blanks, numeric):
         {
             RID: "rId1",
             "recordCount": str(count),
-            "refreshOnLoad": "1",
+            "refreshOnLoad": "0",
+            "saveData": "1",
             "createdVersion": "6",
             "refreshedVersion": "6",
             "minRefreshableVersion": "3",
@@ -141,7 +142,11 @@ def definition(n, source, headers, books, count, blanks, numeric):
     add(add(d, "cacheSource", type="worksheet"), "worksheetSource", name=source)
     fields = add(d, "cacheFields", count=len(headers))
     for j, h in enumerate(headers):
-        shared = add(add(fields, "cacheField", name=h), "sharedItems")
+        field = add(fields, "cacheField", name=h)
+        shared = add(field, "sharedItems")
+        if j in (6, 9, 10):
+            field.set("numFmtId", "0")
+            shared.attrib.update(count="0", containsString="0", containsNumber="1", containsNonDate="1", containsMixedTypes="0", containsSemiMixedTypes="0")
         vals = books.get(j, {})
         if j in books:
             shared.set("count", str(len(vals)))
@@ -249,7 +254,7 @@ def pivot(n, axis, headers, books, selected, data):
             for j, v in selected.items():
                 add(col, "x", v=books[j][v])
         add(col, "x", v=i)
-        add(fields, "dataField", fld=j, name=name, subtotal=agg)
+        add(fields, "dataField", fld=j, name=name, subtotal=agg, numFmtId=0)
         fmt = add(formats, "chartFormat", chart=0, format=i, series=1)
         refs = add(
             add(fmt, "pivotArea", type="data", outline=0, fieldPosition=0),
