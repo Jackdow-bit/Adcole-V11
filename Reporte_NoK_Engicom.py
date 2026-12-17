@@ -39,40 +39,55 @@ def main():
         g2=st.text_input('Gage ID asignado a Línea 2','8375')
         st.caption('La leyenda explícita "Line 2" tiene prioridad. Equipos desconocidos se clasifican como Sin identificar.')
         topn=st.slider('Elementos en Pareto',5,30,15)
-        if st.button('🗑️ Limpiar resultados de esta sesión'):
-            st.session_state.pop('engicom_db',None);st.session_state.pop('engicom_exports',None);st.rerun()
-    if files and st.button('🚀 Procesar reportes',type='primary',width='stretch'):
-        old=st.session_state.pop('engicom_db',None)
+        st.caption('Las nuevas cargas se agregan a la base actual; los PDF ya aceptados se omiten.')
+        confirm=st.checkbox('Confirmar inicio de una base nueva')
+        if st.button('🗑️ Limpiar resultados de esta sesión',disabled=not confirm):
+            for key in ('engicom_db','engicom_exports','engicom_pending'):
+                st.session_state.pop(key,None)
+            st.rerun()
+        pending=st.session_state.get('engicom_pending',[])
+        resume=st.button('Reanudar / reintentar última carga',disabled=not pending)
+        add=st.button('🚀 Agregar reportes',type='primary',width='stretch',disabled=not files)
+    if add or resume:
         st.session_state.pop('engicom_exports',None)
-        if old:
-            try:os.remove(old)
-            except OSError:pass
-        folder=Path(tempfile.gettempdir())/('engicom_'+uuid.uuid4().hex)
-        folder.mkdir(parents=True,exist_ok=True)
-        paths=[]
-        for f in files:
-            path=folder/Path(f.name).name
-            with path.open('wb') as out:
-                f.seek(0)
-                while True:
-                    block=f.read(1024*1024)
-                    if not block:break
-                    out.write(block)
-            paths.append(path)
-        dbpath=str(folder/'data.sqlite');db=initialize(dbpath)
+        dbpath=st.session_state.get('engicom_db')
+        if not dbpath or not os.path.exists(dbpath):
+            folder=Path(tempfile.mkdtemp(prefix='engicom_'))
+            dbpath=str(folder/'data.sqlite')
+            st.session_state['engicom_db']=dbpath
+        paths=list(pending)
+        if add:
+            folder=Path(tempfile.mkdtemp(prefix='batch_',dir=str(Path(dbpath).parent)))
+            for f in files:
+                sub=folder/uuid.uuid4().hex
+                sub.mkdir()
+                path=sub/Path(f.name).name
+                with path.open('wb') as out:
+                    f.seek(0)
+                    while True:
+                        block=f.read(1024*1024)
+                        if not block:break
+                        out.write(block)
+                paths.append(str(path))
+        st.session_state['engicom_pending']=paths
+        db=initialize(dbpath)
         progress=st.progress(0);status=st.empty()
         def update(done,total,name):
             progress.progress(min(done/max(total,1),1));status.write(f'Procesando {done:,}/{total:,}: {name}')
         try:
             stats=process(paths,db,g1,g2,progress=update)
-            st.session_state['engicom_db']=dbpath
-            st.success(f"Reportes leídos: {stats['processed']:,} · Duplicados: {stats['duplicates']:,} · Incidencias: {stats['failures']:,}")
-        except Exception as exc:st.error(f'Error al procesar: {exc}')
+            st.success(f"Nuevos reportes aceptados: {stats['accepted']:,} · Duplicados: {stats['duplicates']:,} · Incidencias: {stats['failures']:,}")
+            if not stats['failures']:
+                st.session_state['engicom_pending']=[]
+                for p in paths:
+                    try:Path(p).unlink()
+                    except OSError:pass
+            else:
+                st.warning('Se conservaron los archivos de la carga para reintentar. Los reportes aceptados no se duplicarán.')
+        except Exception as exc:
+            st.error(f'Carga interrumpida: {exc}. Los PDF confirmados se conservan; usa Reanudar.')
         finally:
             db.close()
-            for p in paths:
-                try:p.unlink()
-                except OSError:pass
             gc.collect()
     path=st.session_state.get('engicom_db')
     if not path or not os.path.exists(path):
