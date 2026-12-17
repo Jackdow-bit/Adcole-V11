@@ -225,6 +225,18 @@ def export_excel(db,scope):
         for i,width in enumerate(widths,1):ws.column_dimensions[get_column_letter(i)].width=width
         ws.append([styled(ws,h,'header') for h in headers])
         return ws
+    def structured_table(ws,headers,last_row):
+        from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
+        from openpyxl.worksheet.filters import AutoFilter
+        # Explicit columns are required for write-only worksheets.
+        ref=f'A1:{get_column_letter(len(headers))}{last_row}'
+        name='Tbl_'+re.sub(r'[^A-Za-z0-9_]','_',ws.title)
+        table=Table(displayName=name,ref=ref)
+        table.tableColumns=[TableColumn(id=i,name=str(h)) for i,h in enumerate(headers,1)]
+        table.autoFilter=AutoFilter(ref=ref)
+        # Keep the existing explicit OK/NOK fills and corporate header.
+        table.tableStyleInfo=TableStyleInfo(name='TableStyleMedium2',showFirstColumn=False,showLastColumn=False,showRowStripes=False,showColumnStripes=False)
+        ws.add_table(table)
     def frame_sheet(name,df):
         ws=setup(name,list(df.columns),[88,20],freeze='A2')
         for n,(label,value) in enumerate(df.itertuples(index=False,name=None),2):
@@ -238,7 +250,7 @@ def export_excel(db,scope):
             percent='%' in low or 'porcentaje' in low or 'ftq' in low
             if percent and pd.notna(value):value=float(value)/100
             ws.append([styled(ws,label,kind,left=True),styled(ws,value,status,'0.00%' if percent else '#,##0')])
-        ws.auto_filter.ref=f'A1:B{len(df)+1}'
+        structured_table(ws,list(df.columns),len(df)+1)
     piece_results=dict(zip(ps['Pieza'],ps['Resultado']))
     detail_headers=['Nombre del archivo','Pieza','Línea','Leva','Apoyo','Caracteristica','Medicion','Area','Resultado','Min','Max','Resultado pieza']
     def detail_sheet(name,rows):
@@ -255,7 +267,7 @@ def export_excel(db,scope):
                 kind=status_kind(piece_result) if i in (2,12) else status_kind(r[8]) if i in (6,7,9) else base
                 cells.append(styled(ws,value,kind,'0.000000' if i in (7,10,11) else None,left=i in (1,6,8)))
             ws.append(cells)
-        ws.auto_filter.ref=f'A1:L{count}'
+        structured_table(ws,detail_headers,count)
     for fam in ['Apoyos','Levas','chatter Levas','Chatter apoyos']:
         detail_sheet(fam,db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
             FROM measurements WHERE (line=? OR ?='Acumulado') AND family=? ORDER BY piece""",(scope,scope,fam)))
@@ -303,7 +315,7 @@ def export_excel(db,scope):
                 cell.font,cell.fill=palette('nok' if value>0 else 'ok')
             cells.append(cell)
         ws.append(cells)
-    ws.auto_filter.ref=f'A1:M{len(report)+1}'
+    structured_table(ws,headers,len(report)+1)
     if len(report):
         ws.conditional_formatting.add(f'L2:M{len(report)+1}',CellIsRule(operator='lessThan',formula=['1.33'],fill=PatternFill('solid',fgColor='FFF2CC')))
     wb.save(out);out.seek(0);return out.getvalue()
