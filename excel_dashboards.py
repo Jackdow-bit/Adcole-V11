@@ -545,8 +545,8 @@ def integrate(base, filename):
             pivot_path = f"xl/pivotTables/pivotTable{n}.xml"
             definition_path = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
             records = f"xl/pivotCache/pivotCacheRecords{n}.xml"
-            drawing = f"xl/drawings/drawing{n}.xml"
-            graph = f"xl/charts/chart{n}.xml"
+            drawing = f"xl/drawings/drawing{n+10}.xml"
+            graph = f"xl/charts/chart{n+10}.xml"
             controls = f"xl/slicers/slicer{n}.xml"
             for path, kind in [
                 (ws, "worksheet"),
