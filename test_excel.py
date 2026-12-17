@@ -89,7 +89,7 @@ def verify(base, native, n):
                 "max",
                 "min",
             ]
-            chart = xml(f"charts/chart{i}")
+            chart = xml(f"charts/chart{i+10}")
             assert chart.findtext("{*}pivotSource/{*}name").endswith(
                 wb.find("{*}sheets")[6 + i].get("name") + "!" + p.get("name")
             )
@@ -98,7 +98,7 @@ def verify(base, native, n):
             assert len(series[2].findall("{*}val//{*}pt")) == (0 if i >= 3 else 2 * n)
             panel = xml(f"slicers/slicer{i}")
             assert len(panel) == (5 if i == 1 else 6)
-            draw = xml(f"drawings/drawing{i}")
+            draw = xml(f"drawings/drawing{i+10}")
             assert {x.get("name") for x in draw.findall(".//{*}slicer")} == {
                 x.get("name") for x in panel
             }
