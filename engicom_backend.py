@@ -194,7 +194,7 @@ def data_view(db,scope,char=None,area=None,result=None,search=None,limit=5000,of
 
 def errors(db):return pd.read_sql_query('SELECT filename AS Archivo,line AS Línea,gage AS Gage,error AS Error FROM pieces WHERE error IS NOT NULL',db)
 
-def export_excel(db,scope):
+def export_excel(db,scope,*,dashboards=True,on_warning=None):
     """Excel compacto: solo hojas solicitadas; mediciones escritas en streaming."""
     from openpyxl import Workbook
     out=io.BytesIO();wb=Workbook(write_only=True)
@@ -318,7 +318,19 @@ def export_excel(db,scope):
     structured_table(ws,headers,len(report)+1)
     if len(report):
         ws.conditional_formatting.add(f'L2:M{len(report)+1}',CellIsRule(operator='lessThan',formula=['1.33'],fill=PatternFill('solid',fgColor='FFF2CC')))
-    wb.save(out);out.seek(0);return out.getvalue()
+    wb.save(out)
+    base = out.getvalue()
+    if not dashboards:
+        return base
+    try:
+        from excel_dashboards import integrate
+        return integrate(base, f'Engicom_{scope.replace(" ", "_")}.xlsx')
+    except Exception:
+        import logging
+        logging.exception("Error al crear los dashboards de Excel")
+        if on_warning:
+            on_warning("Falló la creación de los dashboards. La descarga contiene las siete hojas originales.")
+        return base
 
 def drawing_limits():
     from engicom_core import AS,LS,CL,CA,CF

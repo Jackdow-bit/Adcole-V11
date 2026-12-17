@@ -201,14 +201,17 @@ def main():
         with tabs[6]:
             st.caption('Las exportaciones se generan bajo demanda. Incluyen la línea seleccionada y la columna Línea en Excel.')
             x,y=st.columns(2)
+            dashboards=x.checkbox('Incluir dashboards dinámicos de Excel',value=True,help='Desmarca para descargar las siete hojas originales.')
             if x.button('Preparar Excel completo'):
                 with st.spinner('Generando Excel en modo escritura secuencial...'):
-                    st.session_state['engicom_exports']={'scope':scope,'xlsx':export_excel(db,scope)}
+                    warnings=[]
+                    st.session_state['engicom_exports']={'scope':scope,'dashboards':dashboards,'xlsx':export_excel(db,scope,dashboards=dashboards,on_warning=warnings.append),'warnings':warnings}
             if y.button('Preparar dashboard PDF'):
                 with st.spinner('Generando PDF ejecutivo...'):
                     st.session_state['engicom_exports']={'scope':scope,'pdf':export_pdf(db,scope,topn)}
             exp=st.session_state.get('engicom_exports',{})
-            if exp.get('scope')==scope:
+            if exp.get('scope')==scope and exp.get('dashboards',dashboards)==dashboards:
+                for message in exp.get('warnings',[]):st.warning(message)
                 if exp.get('xlsx'):st.download_button('⬇️ Descargar Excel completo',exp['xlsx'],file_name=f'Engicom_{scope.replace(" ","_")}.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 if exp.get('pdf'):st.download_button('⬇️ Descargar dashboard PDF',exp['pdf'],file_name=f'Engicom_{scope.replace(" ","_")}.pdf',mime='application/pdf')
             err=errors(db)

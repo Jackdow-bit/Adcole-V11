@@ -1,0 +1,570 @@
+"""Append native Excel parts after the final openpyxl save."""
+
+from copy import deepcopy
+from io import BytesIO
+from pathlib import Path
+from posixpath import dirname, basename, relpath
+from zipfile import ZipFile, ZIP_DEFLATED
+from shutil import copyfileobj
+from lxml import etree as E
+
+O = "http://schemas.openxmlformats.org/"
+S = O + "spreadsheetml/2006/main"
+R = O + "officeDocument/2006/relationships"
+P = O + "package/2006/relationships"
+X = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+C = O + "drawingml/2006/chart"
+A = O + "drawingml/2006/main"
+RID = "{" + R + "}id"
+MEASURES = [
+    (6, "Medición", "average", "0070C0"),
+    (10, "Espec. máxima", "max", "D82332"),
+    (9, "Espec. mínima", "min", "BF9000"),
+]
+
+
+def root(tag, ns=S):
+    return E.Element(
+        "{" + ns + "}" + tag, nsmap={None: ns, "r": R, "x14": X, "c": C, "a": A}
+    )
+
+
+def add(parent, tag, ns=None, **kw):
+    return E.SubElement(
+        parent,
+        "{" + (ns or E.QName(parent).namespace) + "}" + tag,
+        {k: str(v) for k, v in kw.items()},
+    )
+
+
+def extension(parent, guid, tag, **kw):
+    return add(add(add(parent, "extLst"), "ext", uri="{" + guid + "}"), tag, X, **kw)
+
+
+def rows(stream):
+    # Write-only openpyxl uses inline strings. Release each row as it is read.
+    for _, node in E.iterparse(stream, events=("end",), tag="{" + S + "}row"):
+        values = [None] * 12
+        for cell in node:
+            col = ord(cell.get("r")[0]) - 65
+            t = cell.find("{*}is/{*}t")
+            v = cell.findtext("{*}v")
+            if cell.find("{*}f") is not None:
+                raise ValueError("Fórmula inesperada en detalle")
+            values[col] = t.text if t is not None else float(v) if v else None
+        yield values
+        node.clear()
+        while node.getprevious() is not None:
+            del node.getparent()[0]
+
+
+def record_cache(src, out, path, table, axis, filters, expected):
+    # Only categorical fields need dictionaries. Stream numeric values and filenames.
+    books = {i: {} for i in filters}
+    selected = {}
+    groups = {}
+    blanks = set()
+    numeric = set()
+    count = 0
+    with src.open(path) as stream, out.open(table, "w") as dest:
+        it = rows(stream)
+        headers = next(it)
+        dest.write(f'<pivotCacheRecords xmlns="{S}" count="{expected}">'.encode())
+        for record in it:
+            count += 1
+            line = ["<r>"]
+            for j, v in enumerate(record):
+                if v is None:
+                    blanks.add(j)
+                elif isinstance(v, float):
+                    numeric.add(j)
+                if j in books:
+                    idx = books[j].setdefault(v, len(books[j]))
+                    line.append(f'<x v="{idx}"/>')
+                elif v is None:
+                    line.append("<m/>")
+                elif isinstance(v, float):
+                    line.append(f'<n v="{v}"/>')
+                else:
+                    line.append(E.tostring(E.Element("s", v=v), encoding="unicode"))
+            dest.write(("".join(line) + "</r>").encode())
+            # Open on one characteristic and area so incompatible units are not averaged.
+            if count == 1:
+                selected = {k: record[k] for k in (5, 7) if k in books}
+            if any(record[k] != v for k, v in selected.items()):
+                continue
+            key = (record[1], record[axis])
+            g = groups.setdefault(key, [0, 0, None, None])
+            if record[6] is not None:
+                g[0] += record[6]
+                g[1] += 1
+            for k, j, op in [(2, 10, max), (3, 9, min)]:
+                v = record[j]
+                if v is not None:
+                    g[k] = v if g[k] is None else op(g[k], v)
+        if count != expected:
+            raise ValueError("Filas de tabla inconsistentes")
+        dest.write(b"</pivotCacheRecords>")
+    data = [
+        (p, a, total / n if n else None, hi, lo)
+        for (p, a), (total, n, hi, lo) in sorted(
+            groups.items(), key=lambda item: (item[0][0], books[axis][item[0][1]])
+        )
+    ]
+    return headers, books, selected, count, data, blanks, numeric
+
+
+def definition(n, source, headers, books, count, blanks, numeric):
+    d = root("pivotCacheDefinition")
+    d.attrib.update(
+        {
+            RID: "rId1",
+            "recordCount": str(count),
+            "refreshOnLoad": "1",
+            "createdVersion": "6",
+            "refreshedVersion": "6",
+            "minRefreshableVersion": "3",
+            "missingItemsLimit": "0",
+        }
+    )
+    add(add(d, "cacheSource", type="worksheet"), "worksheetSource", name=source)
+    fields = add(d, "cacheFields", count=len(headers))
+    for j, h in enumerate(headers):
+        shared = add(add(fields, "cacheField", name=h), "sharedItems")
+        vals = books.get(j, {})
+        if j in books:
+            shared.set("count", str(len(vals)))
+        if j in blanks:
+            shared.set("containsBlank", "1")
+        if j in numeric:
+            shared.attrib.update(
+                dict(
+                    containsNumber="1",
+                    containsString="0",
+                    containsSemiMixedTypes="1" if j in blanks else "0",
+                )
+            )
+        if j == 1 and vals:
+            shared.set("containsInteger", "1")
+        for v in vals:
+            if v is None:
+                add(shared, "m")
+            else:
+                add(shared, "n" if isinstance(v, float) else "s", v=v)
+    extension(
+        d,
+        "725AE2AE-9491-48be-B2B4-4EB974FC3084",
+        "pivotCacheDefinition",
+        pivotCacheId=1000 + n,
+    )
+    return d
+
+
+def pivot(n, axis, headers, books, selected, data):
+    p = root("pivotTableDefinition")
+    p.attrib.update(
+        dict(
+            name=f"Control{n}",
+            cacheId=str(n),
+            dataCaption="Valores",
+            updatedVersion="6",
+            createdVersion="6",
+            minRefreshableVersion="3",
+            rowGrandTotals="0",
+            colGrandTotals="0",
+            compact="0",
+            compactData="0",
+            gridDropZones="0",
+            useAutoFormatting="1",
+            applyWidthHeightFormats="0",
+            chartFormat="1",
+        )
+    )
+    add(
+        p,
+        "location",
+        ref=f"A33:E{34+max(1,len(data))}",
+        firstHeaderRow=1,
+        firstDataRow=2,
+        firstDataCol=2,
+        rowPageCount=len(selected),
+        colPageCount=int(bool(selected)),
+    )
+    fields = add(p, "pivotFields", count=len(headers))
+    for j in range(len(headers)):
+        field = add(
+            fields, "pivotField", showAll=0, defaultSubtotal=0, compact=0, outline=0
+        )
+        if j in selected:
+            field.set("axis", "axisPage")
+        if j in (1, axis):
+            field.set("axis", "axisRow")
+        if j in (6, 9, 10):
+            field.set("dataField", "1")
+        if books.get(j):
+            items = add(field, "items", count=len(books[j]))
+            for v, i in books[j].items():
+                add(items, "item", x=i)
+
+    axes = add(p, "rowFields", count=2)
+    for j in (1, axis):
+        add(axes, "field", x=j)
+    if data:
+        items = add(p, "rowItems", count=len(data))
+    last = None
+    for piece, point, *_ in data:
+        item = add(items, "i", r=int(piece == last))
+        if piece != last:
+            add(item, "x", v=books[1][piece])
+        add(item, "x", v=books[axis][point])
+        last = piece
+    add(add(p, "colFields", count=1), "field", x=-2)
+    cols = add(p, "colItems", count=3)
+    if selected:
+        pages = add(p, "pageFields", count=len(selected))
+        for j, v in selected.items():
+            add(pages, "pageField", fld=j, item=books[j][v], hier=-1)
+    fields = add(p, "dataFields", count=3)
+    formats = add(p, "chartFormats", count=3)
+    for i, (j, name, agg, _) in enumerate(MEASURES):
+        add(add(cols, "i", i=i), "x", v=i)
+        add(fields, "dataField", fld=j, name=name, subtotal=agg)
+        fmt = add(formats, "chartFormat", chart=0, format=i, series=1)
+        refs = add(
+            add(fmt, "pivotArea", type="data", outline=0, fieldPosition=0),
+            "references",
+            count=1,
+        )
+        add(add(refs, "reference", field=4294967294, count=1, selected=0), "x", v=i)
+    add(
+        p,
+        "pivotTableStyleInfo",
+        name="PivotStyleMedium2",
+        showRowHeaders=1,
+        showColHeaders=1,
+        showRowStripes=1,
+        showColStripes=0,
+        showLastColumn=0,
+    )
+    return p
+
+
+def chart(title, n, data, filename):
+    space = root("chartSpace", C)
+    source = add(space, "pivotSource")
+    add(source, "name").text = f"[{filename}]{title}!Control{n}"
+    add(source, "fmtId", val=0)
+    ch = add(space, "chart")
+    add(ch, "autoTitleDeleted", val=1)
+    formats = add(ch, "pivotFmts")
+    plot = add(ch, "plotArea")
+    line = add(plot, "lineChart")
+    add(line, "grouping", val="standard")
+
+    def style(node, color):
+        ln = add(add(node, "spPr"), "ln", A, w=22000)
+        add(add(ln, "solidFill"), "srgbClr", val=color)
+        marker = add(node, "marker")
+        add(marker, "symbol", val="circle")
+        add(marker, "size", val=4)
+        props = add(marker, "spPr")
+        add(add(props, "solidFill", A), "srgbClr", val=color)
+        add(add(props, "ln", A), "noFill")
+
+    def points(cache, idx):
+        for k, r in enumerate(data):
+            if r[idx] is None or (idx == 0 and k and data[k - 1][0] == r[0]):
+                continue
+            add(add(cache, "pt", idx=k), "v").text = str(
+                int(r[idx]) if idx == 0 else r[idx]
+            )
+
+    end = 34 + max(1, len(data))
+    for i, (_, label, _, color) in enumerate(MEASURES):
+        fmt = add(formats, "pivotFmt")
+        add(fmt, "idx", val=i)
+        style(fmt, color)
+        ser = add(line, "ser")
+        add(ser, "idx", val=i)
+        add(ser, "order", val=i)
+        add(add(ser, "tx"), "v").text = label
+        style(ser, color)
+        cats = add(add(ser, "cat"), "multiLvlStrRef")
+        add(cats, "f").text = f"'{title}'!$A$35:$B${end}"
+        cache = add(cats, "multiLvlStrCache")
+        add(cache, "ptCount", val=len(data))
+        for j in (1, 0):
+            points(add(cache, "lvl"), j)
+        vals = add(add(ser, "val"), "numRef")
+        col = "CDE"[i]
+        add(vals, "f").text = f"'{title}'!${col}$35:${col}${end}"
+        cache = add(vals, "numCache")
+        add(cache, "formatCode").text = "General"
+        add(cache, "ptCount", val=len(data))
+        points(cache, i + 2)
+        add(ser, "smooth", val=0)
+    add(line, "marker", val=1)
+    for i in (1, 2):
+        add(line, "axId", val=i)
+    for i, kind, pos in [(1, "catAx", "b"), (2, "valAx", "l")]:
+        ax = add(plot, kind)
+        add(ax, "axId", val=i)
+        add(add(ax, "scaling"), "orientation", val="minMax")
+        add(ax, "axPos", val=pos)
+        if i == 2:
+            add(ax, "majorGridlines")
+        add(ax, "crossAx", val=3 - i)
+        if i == 1:
+            add(ax, "noMultiLvlLbl", val=0)
+    add(add(ch, "legend"), "legendPos", val="b")
+    add(ch, "dispBlanksAs", val="gap")
+    return space
+
+
+def sheet(title, axis, data, selected):
+    ws = root("worksheet")
+    add(add(ws, "sheetPr"), "tabColor", rgb="FF17365D")
+    add(
+        add(ws, "sheetViews"),
+        "sheetView",
+        workbookViewId=0,
+        showGridLines=0,
+        zoomScale=85,
+    )
+    add(ws, "sheetFormatPr", defaultRowHeight=15)
+    add(add(ws, "cols"), "col", min=1, max=12, width=18, customWidth=1)
+    cells = add(ws, "sheetData")
+
+    def row(r, values, header=False):
+        node = add(cells, "row", r=r)
+        if header:
+            node.attrib.update({"ht": "26", "customHeight": "1"})
+        for col, v in zip("ABCDEFGHIJKL", values):
+            if v is None:
+                continue
+            cell = add(node, "c", r=col + str(r), s=int(header))
+            if isinstance(v, str):
+                cell.set("t", "inlineStr")
+                add(add(cell, "is"), "t").text = v
+            else:
+                add(cell, "v").text = str(v)
+
+    row(1, [title.upper() + "    |    CONTROL DIMENSIONAL"], True)
+    row(
+        2,
+        [
+            (
+                "Seleccione una característica y un área por vez para comparar mediciones y límites."
+                if data
+                else "Sin mediciones en esta familia."
+            )
+        ],
+    )
+    for r, (j, value) in enumerate(selected.items(), 32 - len(selected)):
+        row(r, ["Característica" if j == 5 else "Área", value])
+    row(33, [None, None, "Valores"])
+    row(34, ["Pieza", axis] + [m[1] for m in MEASURES], True)
+    for i, record in enumerate(data, 35):
+        row(i, record)
+    add(add(ws, "mergeCells", count=1), "mergeCell", ref="A1:L1")
+    add(ws, "drawing", **{RID: "rId2"})
+    sl = extension(ws, "A8765BA9-456A-4dab-B4F3-ACF838C121DE", "slicerList")
+    add(sl, "slicer", **{RID: "rId3"})
+    return ws
+
+
+def anchor(element, x, y, width, height):
+    for corner, col, row in zip(element[:2], (x, x + width), (y, y + height)):
+        corner[0].text = str(col)
+        corner[2].text = str(row)
+
+
+def slicer_cache(n, name, header, values, selected, j):
+    cache = root("slicerCacheDefinition", X)
+    cache.attrib.update({"name": name, "sourceName": header})
+    add(add(cache, "pivotTables"), "pivotTable", tabId=7 + n, name=f"Control{n}")
+    items = add(
+        add(add(cache, "data"), "tabular", pivotCacheId=1000 + n),
+        "items",
+        count=len(values),
+    )
+    for v, i in sorted(values.items(), key=lambda kv: (kv[0] is None, kv[0])):
+        item = add(items, "i", x=i)
+        if j not in selected or v == selected[j]:
+            item.set("s", "1")
+    return cache
+
+
+def integrate(base, filename):
+    result = BytesIO()
+    with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
+        parts = {
+            p: E.fromstring(src.read(p))
+            for p in (
+                "[Content_Types].xml",
+                "xl/workbook.xml",
+                "xl/_rels/workbook.xml.rels",
+                "xl/styles.xml",
+            )
+        }
+        types, wb, rels, styles = parts.values()
+        for p in src.namelist():
+            if p not in parts:
+                with src.open(p) as a, out.open(p, "w") as b:
+                    copyfileobj(a, b)
+
+        def write(path, element):
+            out.writestr(
+                path,
+                E.tostring(
+                    element, encoding="UTF-8", xml_declaration=True, standalone=True
+                ),
+            )
+
+        def content(path, kind):
+            base_type = "application/vnd."
+            if kind.startswith("slicer"):
+                base_type += "ms-excel."
+            else:
+                base_type += "openxmlformats-officedocument."
+                if kind not in ("drawing", "drawingml.chart"):
+                    base_type += "spreadsheetml."
+            add(
+                types,
+                "Override",
+                PartName="/" + path,
+                ContentType=base_type + kind + "+xml",
+            )
+
+        def link(parent, kind, target):
+            path = dirname(parent) + "/_rels/" + basename(parent) + ".rels"
+            if path not in parts:
+                parts[path] = E.Element("{" + P + "}Relationships", nsmap={None: P})
+            relationships = parts[path]
+            rid = "rId" + str(len(relationships) + 1)
+            url = (
+                "http://schemas.microsoft.com/office/2007/relationships"
+                if kind.startswith("slicer")
+                else R
+            )
+            add(
+                relationships,
+                "Relationship",
+                Id=rid,
+                Type=url + "/" + kind,
+                Target=relpath(target, dirname(parent)),
+            )
+            return rid
+
+        workbook = "xl/workbook.xml"
+        caches = add(wb, "pivotCaches")
+        slicers = extension(wb, "BBE1A952-AA13-448e-AADC-164F8A28A991", "slicerCaches")
+        extension(
+            styles,
+            "EB79DEF2-80B8-43e5-95BD-54CBDDF9020C",
+            "slicerStyles",
+            defaultSlicerStyle="SlicerStyleLight2",
+        )
+        serial = 0
+        for n, family in enumerate(
+            ["Apoyos", "Levas", "Chatter Levas", "Chatter Apoyos"], 1
+        ):
+            title = "Dashboard " + family
+            axis = 4 if n in (1, 4) else 3
+            filters = [5] + ([7] if n != 1 else []) + [1, axis, 2, 8]
+            ws = f"xl/worksheets/sheet{7+n}.xml"
+            pivot_path = f"xl/pivotTables/pivotTable{n}.xml"
+            definition_path = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
+            records = f"xl/pivotCache/pivotCacheRecords{n}.xml"
+            drawing = f"xl/drawings/drawing{n}.xml"
+            graph = f"xl/charts/chart{n}.xml"
+            controls = f"xl/slicers/slicer{n}.xml"
+            for path, kind in [
+                (ws, "worksheet"),
+                (pivot_path, "pivotTable"),
+                (definition_path, "pivotCacheDefinition"),
+                (records, "pivotCacheRecords"),
+                (drawing, "drawing"),
+                (graph, "drawingml.chart"),
+                (controls, "slicer"),
+            ]:
+                content(path, kind)
+            add(
+                wb.find("{*}sheets"),
+                "sheet",
+                name=title,
+                sheetId=7 + n,
+                **{RID: link(workbook, "worksheet", ws)},
+            )
+            add(
+                caches,
+                "pivotCache",
+                cacheId=n,
+                **{RID: link(workbook, "pivotCacheDefinition", definition_path)},
+            )
+            link(ws, "pivotTable", pivot_path)
+            link(ws, "drawing", drawing)
+            link(ws, "slicer", controls)
+            link(pivot_path, "pivotCacheDefinition", definition_path)
+            link(definition_path, "pivotCacheRecords", records)
+            link(drawing, "chart", graph)
+            table = E.fromstring(src.read(f"xl/tables/table{n}.xml"))
+            source = table.get("displayName")
+            expected = int(table.get("ref").split(":L")[1]) - 1
+            headers, books, selected, count, data, blanks, numeric = record_cache(
+                src,
+                out,
+                f"xl/worksheets/sheet{n}.xml",
+                records,
+                axis,
+                filters,
+                expected,
+            )
+            write(
+                definition_path,
+                definition(n, source, headers, books, count, blanks, numeric),
+            )
+            write(pivot_path, pivot(n, axis, headers, books, selected, data))
+            write(ws, sheet(title, headers[axis], data, selected))
+            write(graph, chart(title, n, data, filename))
+            draw = E.parse(
+                str(Path(__file__).with_name("dashboard_drawing.xml"))
+            ).getroot()
+            template = draw[0]
+            draw.remove(template)
+            anchor(draw[0], 0, 11, 12, 17)
+            panel = root("slicers", X)
+            for k, j in enumerate(filters):
+                serial += 1
+                path = f"xl/slicerCaches/slicerCache{serial}.xml"
+                content(path, "slicerCache")
+                name = f"Filtro_{n}_{j}"
+                control = f"Segmentador_{n}_{j}"
+                add(wb.find("{*}definedNames"), "definedName", name=name).text = "#N/A"
+                add(
+                    slicers, "slicerCache", **{RID: link(workbook, "slicerCache", path)}
+                )
+                write(path, slicer_cache(n, name, headers[j], books[j], selected, j))
+                label = {5: "Característica", 7: "Área"}.get(j, headers[j])
+                add(
+                    panel,
+                    "slicer",
+                    name=control,
+                    cache=name,
+                    caption=label,
+                    rowHeight=215900,
+                    style="SlicerStyleLight2",
+                )
+                shape = deepcopy(template)
+                x = 2 * k + int(n == 1 and k > 0) * 2
+                anchor(shape, x, 3, 4 if n == 1 and k == 0 else 2, 7)
+                props = shape.find(".//{*}cNvPr")
+                props.set("id", str(10 + k))
+                props.set("name", control)
+                shape.find(".//{*}slicer").set("name", control)
+                draw.append(shape)
+            write(controls, panel)
+            write(drawing, draw)
+        for p, element in parts.items():
+            write(p, element)
+    return result.getvalue()
