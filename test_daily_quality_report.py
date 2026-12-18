@@ -23,12 +23,26 @@ def verify_daily_package(source):
         workbook=E.fromstring(z.read('xl/workbook.xml'))
         assert workbook.find('{*}sheets')[7].get('name')=='Daily Quality Report'
         assert workbook.find('.//{*}workbookView').get('activeTab')=='7'
-        assert any('Daily Quality Report' in (x.text or '') and '$B$2:$Z$76' in x.text for x in workbook.findall('.//{*}definedName'))
-        charts=[]
+        assert any('Daily Quality Report' in (x.text or '') and '$B$2:$Z$66' in x.text for x in workbook.findall('.//{*}definedName'))
+        charts=[];distribution={}
         for p in z.namelist():
             if p.startswith('xl/charts/chart') and p.endswith('.xml'):
                 chart=E.fromstring(z.read(p)); bar=chart.find('.//{*}barChart');line=chart.find('.//{*}lineChart')
                 if bar is not None and line is not None:charts.append((chart,bar,line))
+                if bar is not None and bar.find('{*}grouping').get('val')=='stacked' and bar.find('{*}barDir').get('val')=='bar':
+                    series=bar.findall('{*}ser');assert len(series)==2
+                    values=[float(s.find('.//{*}val//{*}numCache/{*}pt/{*}v').text) for s in series]
+                    assert all(0<=v<=1 for v in values) and isclose(sum(values),1)
+                    assert [s.find('{*}spPr/{*}solidFill/{*}srgbClr').get('val') for s in series]==['10845F','C4444D']
+                    label=series[0].find('.//{*}cat//{*}strCache/{*}pt/{*}v').text
+                    assert label not in distribution
+                    distribution[label]=values
+                    assert bar.find('{*}overlap').get('val')=='100'
+                    scale=chart.find('.//{*}valAx/{*}scaling')
+                    assert float(scale.find('{*}min').get('val'))==0 and float(scale.find('{*}max').get('val'))==1
+                    for s,v in zip(series,values):
+                        assert s.find('{*}dLbls/{*}showVal').get('val')==str(int(v>=.16))
+                        assert s.find('{*}dLbls/{*}numFmt').get('formatCode')=='0.00%'
         assert len(charts)==2
         scales=[]
         for chart,bar,line in charts:
@@ -63,19 +77,30 @@ def verify_daily_package(source):
     if hasattr(source,'read'):source.seek(0)
     wb=load_workbook(source)
     ws=wb['Daily Quality Report']
-    assert ws['H8'].value==ws['B18'].value+ws['O18'].value
-    assert ws['O8'].value==ws['F18'].value+ws['S18'].value
-    assert ws['U8'].value==ws['J18'].value+ws['W18'].value
-    assert ws['H8'].value==ws['O8'].value+ws['U8'].value
-    if ws['H8'].value:assert isclose(ws['E8'].value,ws['O8'].value/ws['H8'].value)
-    # Compact geometry is a design requirement: the previous header and FTQ
-    # section was 617 pt high and each capability chart was 378 pt high.
-    assert sum(ws.row_dimensions[r].height for r in range(2,31))<=450
-    for top in (34,54):
+    assert ws['J7'].value==ws['J8'].value+ws['J9'].value
+    assert ws['M7'].value==ws['M8'].value+ws['M9'].value
+    assert ws['P7'].value==ws['P8'].value+ws['P9'].value
+    for r in (7,8,9):
+        total,ok,nok=(ws[f'{col}{r}'].value for col in ('J','M','P'))
+        assert total==ok+nok
+        name=ws[f'B{r}'].value
+        if total:
+            assert isclose(ws[f'G{r}'].value,ok/total)
+            assert isclose(ws[f'X{r}'].value,nok/total)
+            assert all(isclose(a,b) for a,b in zip(distribution.pop(name),[ok/total,nok/total]))
+        else:
+            assert ws[f'G{r}'].value==ws[f'X{r}'].value==ws[f'R{r}'].value=='N/D'
+            assert name not in distribution
+    assert not distribution
+    # Option 3 removes the separate cards and reduces the V4 geometry (408 pt).
+    assert sum(ws.row_dimensions[r].height for r in range(2,21))<=350
+    for top in (24,44):
         chart_height=sum(ws.row_dimensions[r].height for r in range(top,top+18))
         assert 320<=chart_height<=345  # preserve room for all inclined labels
-    assert ws['O8'].fill.fgColor.rgb!=ws['U8'].fill.fgColor.rgb
-    assert ws['B33'].value.startswith('ADCOLE 1') and ws['B53'].value.startswith('ADCOLE 2')
+    assert ws['M7'].fill.fgColor.rgb!=ws['P7'].fill.fgColor.rgb
+    assert ws['B23'].value.startswith('ADCOLE 1') and ws['B43'].value.startswith('ADCOLE 2')
+    assert [ws[f'B{r}'].value for r in (7,8,9)]==['GLOBAL','LÍNEA 1 / ADCOLE 1','LÍNEA 2 / ADCOLE 2']
+    assert 'ADCOLE 1' in ws['B11'].value and 'ADCOLE 2' in ws['O11'].value
     return wb
 
 
@@ -95,24 +120,24 @@ def test_daily():
     db.execute("INSERT INTO pieces(filename,line,gage,digest,nrows) VALUES('unknown.pdf','Sin identificar','0000','unknown',1)")
     b=backend.export_excel(db,'Acumulado',dashboards=False,daily_report=True,daily_cutoff=datetime(2026,12,17,7))
     wb=verify_daily_package(BytesIO(b));ws=wb['Daily Quality Report']
-    assert ws['H8'].value==15 and ws['B18'].value==8 and ws['O18'].value==7
-    assert ws['E8'].value==10/15
-    assert '16/12/2026 07:00' in ws['H4'].value and '17/12/2026 07:00' in ws['H4'].value
-    assert 'excluidas del global: 1' in ws['B75'].value
+    assert ws['J7'].value==15 and ws['J8'].value==8 and ws['J9'].value==7
+    assert ws['G7'].value==10/15
+    assert '16/12/2026 07:00' in ws['O4'].value and '17/12/2026 07:00' in ws['O4'].value
+    assert 'excluidas del global: 1' in ws['B65'].value
     # Forced low memory must retain daily report while skipping slicers.
     warnings=[]
     with patch.dict(os.environ,ENGICOM_DASHBOARD_MIB='1'):
         b=backend.export_excel(db,'Acumulado',daily_report=True,on_warning=warnings.append)
     wb=verify_daily_package(BytesIO(b));assert len(wb.worksheets)==8 and warnings
-    assert 'no confirmado' in wb['Daily Quality Report']['H4'].value
+    assert 'no confirmado' in wb['Daily Quality Report']['O4'].value
     db.close()
     # Missing Adcole 2: FTQ unavailable, not 0%, full catalog with no fake bars.
     db=backend.initialize(':memory:');seed(db,1,1)
     b=backend.export_excel(db,'Acumulado',dashboards=False,daily_report=True)
     wb=verify_daily_package(BytesIO(b));ws=wb['Daily Quality Report']
-    assert ws['O14'].value=='N/D' and ws['O18'].value==0 and ws['H29'].value=='N/D'
-    assert '0/36 calculables' in ws['K53'].value
-    assert '0 características ≥ 1.33' == ws['R53'].value
+    assert ws['G9'].value=='N/D' and ws['J9'].value==0 and ws['H19'].value=='N/D'
+    assert '0/36 calculables' in ws['K43'].value
+    assert '0 características ≥ 1.33' == ws['R43'].value
     db.close()
     print('OK Daily Quality Report: ranks, thresholds, source NOK, counts, missing line, cutoff, no images, memory fallback')
 
@@ -144,7 +169,7 @@ def visual_sample(path):
         path.write_bytes(backend.export_excel(db,'Acumulado',daily_report=True,daily_sample=True,on_warning=warnings.append))
         assert not warnings,warnings
         wb=verify_daily_package(path)
-        assert 'DATOS SINTÉTICOS' in wb['Daily Quality Report']['H4'].value and len(wb.worksheets)==12
+        assert 'DATOS SINTÉTICOS' in wb['Daily Quality Report']['O4'].value and len(wb.worksheets)==12
         print('OK sample with six Ppk bands in each line',path)
     finally:db.close()
 

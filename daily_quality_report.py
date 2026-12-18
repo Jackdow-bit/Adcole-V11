@@ -7,7 +7,7 @@ from datetime import timedelta
 from math import ceil, floor, isfinite
 
 from openpyxl.cell import WriteOnlyCell
-from openpyxl.chart import BarChart, DoughnutChart, LineChart, Reference
+from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.chart.axis import ChartLines
 from openpyxl.chart.data_source import AxDataSource, NumData, NumVal, StrData, StrRef, StrVal
 from openpyxl.chart.label import DataLabel, DataLabelList
@@ -19,7 +19,7 @@ from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
 from openpyxl.drawing.line import LineProperties
 from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties, RichTextProperties
 from openpyxl.formatting.rule import DataBarRule
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 
@@ -148,7 +148,7 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
     ws.page_setup.orientation = 'portrait'; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1
     ws.page_margins.left = ws.page_margins.right = .2
     ws.page_margins.top = ws.page_margins.bottom = .2
-    ws.print_area = 'B2:Z76'
+    ws.print_area = 'B2:Z66'
     for c in range(1, 27): ws.column_dimensions[get_column_letter(c)].width = 2.2 if c in (1,14) else 8.6
     for c, width in zip(range(28,38), (27,23,28,15,15,12,12,12,13,14)):
         ws.column_dimensions[get_column_letter(c)].width = width
@@ -162,103 +162,115 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         x.alignment=Alignment(horizontal=align, vertical='center', indent=1 if align=='left' else 0, wrap_text=False)
         if fmt: x.number_format=fmt
         grid[row,col]=x
-    def box(r1,c1,r2,c2,value=None,**kw):
+    def box(r1,c1,r2,c2,value=None,outline=None,**kw):
         for r in range(r1,r2+1):
-            for c in range(c1,c2+1): cell(r,c,value if (r,c)==(r1,c1) else None,**kw)
+            for c in range(c1,c2+1):
+                cell(r,c,value if (r,c)==(r1,c1) else None,**kw)
+                if outline:
+                    edge=Side(style='thin',color=outline)
+                    grid[r,c].border=Border(left=edge if c==c1 else None,right=edge if c==c2 else None,
+                                            top=edge if r==r1 else None,bottom=edge if r==r2 else None)
         if (r1,c1)!=(r2,c2): ws.merged_cells.add(f'{get_column_letter(c1)}{r1}:{get_column_letter(c2)}{r2}')
     def head(r,c1,c2,text,bg=NAVY): box(r,c1,r,c2,text,bg=bg,fg=WHITE,bold=True,size=13)
     def rowheight(r,h): ws.row_dimensions[r].height=h
-    # Background and strong heading; keep the report a single printable rectangle.
-    for r in range(2,77):
-        rowheight(r,18)
-        for c in range(2,27): cell(r,c,bg=PALE)
-    box(2,2,2,7,'ENGICOM',bg='173C50',fg='83D7C7',bold=True,size=12)
-    box(3,2,4,7,'GODZILLA',bg='173C50',fg=WHITE,bold=True,size=23)
-    box(2,8,3,26,'REPORTE DIARIO DE CALIDAD',bg=DARK,fg=WHITE,bold=True,size=21)
-    if sample:
-        period = 'ADCOLE 1 + 2  |  DATOS SINTÉTICOS DE PRUEBA · NO USAR PARA PRODUCCIÓN'
-    elif cutoff:
-        period = f'ADCOLE 1 + 2  |  {(cutoff-timedelta(hours=24)):%d/%m/%Y %H:%M} – {cutoff:%d/%m/%Y %H:%M}  |  Corte declarado'
-    else: period = 'ADCOLE 1 + 2  |  Base cargada · periodo de 24 h no confirmado'
-    box(4,8,4,26,period,bg=DARK,fg='C2DCE5',size=11)
-    rowheight(2,18); rowheight(3,19); rowheight(4,16)
-    box(5,2,5,26,bg='339D90');rowheight(5,3)
-    box(6,2,6,26,'RESULTADO GLOBAL  ·  AMBAS LÍNEAS IDENTIFICADAS',bg=NAVY,fg='AAE3D9',bold=True,size=12)
-    rowheight(6,18);rowheight(7,15)
-    for r in range(7,11):
-        for c in range(2,27): cell(r,c,bg=NAVY)
-    # Four distinct compact KPI cards. The dark FTQ/ring card is followed
-    # by total volume, an OK card and a NOK card with matching semantic colors.
-    for c1,c2,l,v,bg,fg,sub,fmt in [
-        (5,7,'FTQ GLOBAL',good/n if n else 'N/D',NAVY,WHITE,'AAE3D9','0.00%'),
-        (8,13,'INSPECCIONADAS',n,'244963',WHITE,'D3E6F1','#,##0'),
-        (15,20,'BUENAS (OK)',good,'D9EFE4','125B42','235C49','#,##0'),
-        (21,26,'MALAS (NOK)',bad,'F8E1E3','A93340','8B3943','#,##0')]:
-        box(7,c1,7,c2,l,bg=bg,fg=sub,bold=True,align='center',size=11)
-        box(8,c1,10,c2,v,bg=bg,fg=fg,bold=True,size=27 if c1!=5 else 23,align='center',fmt=fmt)
-    rowheight(8,12);rowheight(9,12);rowheight(10,12);rowheight(11,6)
-    # Editable doughnut chart. Its source is in the supporting table, not an image.
-    cell(1,28,'Resultado');cell(1,29,'Piezas');cell(2,28,'OK');cell(2,29,good);cell(3,28,'NOK');cell(3,29,bad)
     def anchor(chart, r1,c1,r2,c2):
         chart.anchor=TwoCellAnchor(_from=AnchorMarker(col=c1-1,row=r1-1),to=AnchorMarker(col=c2,row=r2))
         ws.add_chart(chart)
     def categories(series, col, start, labels):
         ref = str(Reference(ws,min_col=col,min_row=start,max_row=start+len(labels)-1))
         series.cat=AxDataSource(strRef=StrRef(f=ref,strCache=StrData(ptCount=len(labels),pt=[StrVal(idx=i,v=t) for i,t in enumerate(labels)])))
-    def cache(series,values):
-        series.val.numRef.numCache=NumData(formatCode='0.00',ptCount=len(values),pt=[NumVal(idx=i,v=v) for i,v in enumerate(values) if v is not None])
-    if n:
-        ring=DoughnutChart();ring.holeSize=66;ring.firstSliceAng=270;ring.legend=None
-        # The compact card is wider than it is tall. Avoid automatic plot
-        # padding that can reduce the actual ring to a tiny dot.
-        ring.layout=Layout(manualLayout=ManualLayout(layoutTarget='inner',xMode='edge',yMode='edge',
-                                                     x=.33,y=.02,w=.34,h=.96))
-        ring.add_data(Reference(ws,min_col=29,min_row=2,max_row=3));categories(ring.series[0],28,2,['OK','NOK']);cache(ring.series[0],[good,bad])
-        for i,c in enumerate(('43C79A','D75C65')):
-            p=DataPoint(idx=i);p.graphicalProperties.solidFill=c;p.graphicalProperties.line.noFill=True;ring.series[0].data_points.append(p)
-        ring.graphical_properties=GraphicalProperties(solidFill=NAVY,ln=LineProperties(noFill=True))
-        anchor(ring,7,2,10,4)
+    def cache(series,values,fmt='0.00'):
+        series.val.numRef.numCache=NumData(formatCode=fmt,ptCount=len(values),pt=[NumVal(idx=i,v=v) for i,v in enumerate(values) if v is not None])
+    # V5: approved Option 3. A single matrix replaces the four global cards,
+    # ring and both separate line panels. Native cells and native charts only.
+    for r in range(2,67):
+        rowheight(r,18)
+        for c in range(2,27): cell(r,c,bg=WHITE)
+    box(2,2,4,13,'ENGICOM | GODZILLA',bg=DARK,fg=WHITE,bold=True,size=34,align='center')
+    box(2,14,4,14,bg=DARK)
+    for r in range(2,5):grid[r,14].border=Border(right=Side(style='thin',color='9AB3C2'))
+    box(2,15,3,26,'REPORTE DIARIO DE CALIDAD',bg=DARK,fg=WHITE,bold=True,size=26,align='left')
+    if sample:
+        period = 'ADCOLE 1 + 2 · DATOS SINTÉTICOS DE PRUEBA · NO USAR PARA PRODUCCIÓN'
+    elif cutoff:
+        period = f'ADCOLE 1 + 2  |  {(cutoff-timedelta(hours=24)):%d/%m/%Y %H:%M} – {cutoff:%d/%m/%Y %H:%M}  |  Corte declarado'
+    else: period = 'ADCOLE 1 + 2  |  Base cargada · periodo de 24 h no confirmado'
+    box(4,15,4,26,period,bg=DARK,fg='B7D2E3',size=11)
+    rowheight(2,16);rowheight(3,19);rowheight(4,16);rowheight(5,5)
+    columns=((2,6,''),(7,9,'FTQ'),(10,12,'INSPECCIONADAS'),(13,15,'OK'),(16,17,'NOK'),(18,23,'DISTRIBUCIÓN OK / NOK'),(24,26,'RECHAZO'))
+    for c1,c2,title in columns:
+        box(6,c1,6,c2,title,bg='3E5D70',fg=WHITE,bold=True,size=13,align='center',outline='EDF3F7')
+    rowheight(6,22)
+    # Exact source fractions for the editable stacked charts; the data below
+    # remains in the sheet and is never replaced with a screenshot.
+    for col,title in ((28,'Resultado'),(29,'OK / inspeccionadas'),(30,'NOK / inspeccionadas')):
+        cell(1,col,title,bg=NAVY,fg=WHITE,bold=True)
+    records=[('GLOBAL',n,good,bad),*[(f'LÍNEA {i+1} / ADCOLE {i+1}',d['n'],d['good'],d['bad']) for i,d in enumerate(lines)]]
+    semantic_green='10845F';semantic_red='C4444D';gridline='CBDAE4'
+    for i,(name,inspected,ok,nok) in enumerate(records):
+        r=7+i; global_row=i==0; bg=NAVY if global_row else 'E8F0F5' if i==1 else 'F2F6F8'; fg=WHITE if global_row else INK
+        ratio=ok/inspected if inspected else None; rejection=nok/inspected if inspected else None
+        rowheight(r,33 if global_row else 27)
+        values=[name,ratio if ratio is not None else 'N/D',inspected,ok,nok,None,rejection if rejection is not None else 'N/D']
+        for j,((c1,c2,_),value) in enumerate(zip(columns,values)):
+            fill=semantic_green if j==3 else semantic_red if j==4 else WHITE if j==5 else bg
+            textcolor=WHITE if j in (3,4) else fg
+            if j==5 and not inspected:value='N/D';textcolor=MUTED
+            box(r,c1,r,c2,value,bg=fill,fg=textcolor,size=(18 if global_row else 15) if j==0 else (23 if global_row else 19),
+                bold=True,align='left' if j==0 else 'center',fmt='0.00%' if j in (1,6) else '#,##0' if j in (2,3,4) else None,
+                outline='E3EAF0' if global_row else gridline)
+        source=2+i
+        cell(source,28,name);cell(source,29,ratio,fmt='0.00%');cell(source,30,rejection,fmt='0.00%')
+        if not inspected:continue  # No synthetic 0% bar if there is no data.
+        distribution=BarChart();distribution.type='bar';distribution.grouping='stacked';distribution.overlap=100;distribution.gapWidth=0;distribution.legend=None
+        distribution.add_data(Reference(ws,min_col=29,max_col=30,min_row=source,max_row=source))
+        distribution.x_axis.axPos='l';distribution.x_axis.delete=True;distribution.x_axis.tickLblPos='none'
+        distribution.y_axis.axPos='b';distribution.y_axis.delete=True;distribution.y_axis.tickLblPos='none';distribution.y_axis.majorGridlines=None
+        distribution.y_axis.scaling.min=0;distribution.y_axis.scaling.max=1
+        distribution.layout=Layout(manualLayout=ManualLayout(layoutTarget='inner',xMode='edge',yMode='edge',x=.025,y=.17,w=.95,h=.66))
+        distribution.graphical_properties=GraphicalProperties(solidFill=WHITE,ln=LineProperties(noFill=True))
+        for ser,value,fill in zip(distribution.series,(ratio,rejection),(semantic_green,semantic_red)):
+            categories(ser,28,source,[name]);cache(ser,[value],'0.00%')
+            ser.graphicalProperties.solidFill=fill;ser.graphicalProperties.line.noFill=True
+            # Omit in-bar labels only for narrow shares to prevent overlap.
+            # Both exact percentages always remain in the visible matrix cells.
+            ser.dLbls=DataLabelList(delete=False,numFmt='0.00%',dLblPos='ctr',showVal=value>=.16,
+                                    showLegendKey=False,showCatName=False,showSerName=False,showPercent=False,showBubbleSize=False,
+                                    txPr=chart_text(size=11,fg=WHITE,bold=True))
+        anchor(distribution,r,18,r,23)
+    rowheight(10,7)
+    # Top 5 tables use the same aligned row grid as the reference design.
     highest=max((count for d in lines for _,_,count in d['top']),default=1)
     for idx,d in enumerate(lines):
         left=2 if idx==0 else 15; right=left+11
-        line_bg=NAVY if idx==0 else '245371'
-        head(12,left,right,f'LÍNEA {idx+1}   /   ADCOLE {idx+1}',bg=line_bg)
-        box(13,left,13,left+6,'FTQ',bg='E1F0E7',fg='235C49',bold=True,size=11)
-        box(13,left+7,13,right,'RECHAZO',bg='FAE5E7',fg='8B3943',bold=True,size=11,align='center')
-        box(14,left,15,left+6,d['ftq'] if d['n'] else 'N/D',bg='E1F0E7',fg='125B42',bold=True,size=25,fmt='0.00%')
-        box(14,left+7,15,right,d['bad']/d['n'] if d['n'] else 'N/D',bg='FAE5E7',fg='A93340',bold=True,size=23,align='center',fmt='0.00%')
-        # Colored incremental FTQ strip: 12 bins, proportion visually comparable.
-        for c in range(left,right+1): cell(16,c,bg=('218761' if d['n'] and (c-left+.5)/12<=d['ftq'] else 'F1CDD0' if d['n'] else 'DCE5EC'))
-        for j,(lab,val,bg,fg) in enumerate([('INSPECCIONADAS',d['n'],'EDF3F7',INK),('BUENAS · OK',d['good'],'F0F8F3','125B42'),('MALAS · NOK',d['bad'],'FCF0F1','A93340')]):
-            c=left+j*4;box(17,c,17,c+3,lab,bg=bg,fg=fg,bold=True,align='center',size=10)
-            box(18,c,19,c+3,val,bg=bg,fg=fg,size=22,bold=True,align='center',fmt='#,##0')
-        box(20,left,20,right,'TOP 5  |  DEFECTOS POR PIEZA',bg=line_bg,fg=WHITE,size=12,bold=True)
+        box(11,left,11,right,f'TOP 5 DEFECTOS | ADCOLE {idx+1}',bg=NAVY,fg=WHITE,size=16,bold=True)
         for a,b,t in [(left,left+1,'FAMILIA'),(left+2,left+6,'CARACTERÍSTICA'),(left+7,left+9,'PIEZAS NOK'),(left+10,right,'% INSP.')]:
-            box(21,a,21,b,t,bg='D6E5EF',fg='174563',bold=True,size=10,align='center')
+            box(12,a,12,b,t,bg='3E5D70',fg=WHITE,bold=True,size=11,align='center',outline='D9E5EC')
         for j in range(5):
-            r=22+j; bg='F2F6F8' if j%2==0 else WHITE
-            component,char,count=d['top'][j] if j<len(d['top']) else ('','—',None)
-            box(r,left,r,left+1,component,bg='E3F2F0' if component=='LEVA' else 'E4EDF8' if component else bg,fg=TEAL if component=='LEVA' else BLUE,bold=True,align='center',size=10)
-            box(r,left+2,r,left+6,char,bg=bg,bold=True,size=11)
-            box(r,left+7,r,left+9,count,bg=bg,align='center',bold=True,fmt='#,##0')
-            box(r,left+10,r,right,count/d['n'] if count is not None and d['n'] else None,bg=bg,fg=INK,align='center',fmt='0.0%')
-        # Data bars on exact counts (common scale on both lines).
+            r=13+j; bg='E8F0F5' if j%2==0 else WHITE
+            component,char,count=d['top'][j] if j<len(d['top']) else ('—','—',None)
+            box(r,left,r,left+1,component,bg=bg,fg=INK,bold=True,align='center',size=12,outline=gridline)
+            box(r,left+2,r,left+6,char,bg=bg,bold=False,size=12,outline=gridline)
+            box(r,left+7,r,left+9,count if count is not None else '—',bg=bg,align='center',bold=True,fmt='#,##0',outline=gridline)
+            box(r,left+10,r,right,count/d['n'] if count is not None and d['n'] else '—',bg=bg,fg=INK,align='center',bold=True,fmt='0.0%',outline=gridline)
+        # One common numeric scale for both defect tables. Counts are actual
+        # unique pieces and remain visible over the native Excel data bars.
         first=get_column_letter(left+7)
-        ws.conditional_formatting.add(f'{first}22:{first}26',DataBarRule(start_type='num',start_value=0,end_type='num',end_value=highest,color='80ACCA',showValue=True))
-        box(27,left,27,right,'% de piezas inspeccionadas en esta línea.',fg=MUTED,size=10)
-    for r,h in {12:21,13:15,14:14,15:15,16:5,17:15,18:13,19:13,20:19,21:16,27:14,28:5,30:6}.items():rowheight(r,h)
-    for r in range(22,27):rowheight(r,17)
+        ws.conditional_formatting.add(f'{first}13:{first}17',DataBarRule(start_type='num',start_value=0,end_type='num',end_value=highest,color='418BC1',showValue=True))
+    rowheight(11,24);rowheight(12,20)
+    for r in range(13,18):rowheight(r,18)
+    rowheight(18,5)
     gap=abs(lines[0]['ftq']-lines[1]['ftq'])*100 if all(d['n'] for d in lines) else None
-    box(29,2,29,7,'BRECHA DE FTQ',bg='D5E4ED',fg=BLUE,bold=True,size=12)
-    box(29,8,29,13,gap if gap is not None else 'N/D',bg='D5E4ED',bold=True,size=14,fmt='0.00" pp"')
+    box(19,2,19,7,'BRECHA DE FTQ',bg='E3EDF4',fg=INK,bold=True,size=14,align='center')
+    box(19,8,19,13,gap if gap is not None else 'N/D',bg='E3EDF4',fg=TEAL,bold=True,size=16,fmt='0.00" pp"',align='center')
     verdict=('FTQ superior: Línea 1' if lines[0]['ftq']>lines[1]['ftq'] else 'FTQ superior: Línea 2' if lines[1]['ftq']>lines[0]['ftq'] else 'FTQ equivalente') if gap is not None else 'Comparación no disponible'
-    box(29,15,29,26,verdict,bg='D5E4ED',fg=INK,align='center',bold=True)
-    rowheight(29,21)
-    box(31,2,31,18,'DESEMPEÑO ESTADÍSTICO  |  Ppk',bg=DARK,fg=WHITE,bold=True,size=17)
-    box(31,19,31,26,'OBJETIVO  ≥ 1.33',bg='D9EFE4',fg='125B42',bold=True,size=13,align='center')
-    rowheight(31,25)
-    box(32,2,32,26,'Mayor a menor · Ppk por característica, área y límites · N/D: sin datos, sin dispersión o sin especificación.',bg='EDF3F7',fg=MUTED,size=11)
-    rowheight(32,17)
+    box(19,14,19,26,verdict,bg='E3EDF4',fg=INK,align='center',bold=True,size=14)
+    rowheight(19,24);rowheight(20,6)
+    box(21,2,21,18,'DESEMPEÑO ESTADÍSTICO  |  Ppk',bg=DARK,fg=WHITE,bold=True,size=17)
+    box(21,19,21,26,'OBJETIVO  ≥ 1.33',bg=DARK,fg=WHITE,bold=True,size=13,align='center')
+    rowheight(21,25)
+    box(22,2,22,26,'Mayor a menor · Ppk por característica, área y límites · N/D: sin datos, sin dispersión o sin especificación.',bg='EDF3F7',fg=MUTED,size=11)
+    rowheight(22,17)
     all_valid=[g[-1] for d in lines for g in d['groups'] if g[-1] is not None]
     # Reserve headroom above/below the extreme bars for the numerical labels.
     vmin=min(all_valid,default=0);vmax=max(all_valid,default=0)
@@ -267,7 +279,7 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
     high=max(2,ceil(max(vmax+padding,1.33+padding)))
     helper=7
     for i,d in enumerate(lines):
-        r=33 if i==0 else 53
+        r=23 if i==0 else 43
         groups=d['groups']; valid=sum(g[-1] is not None for g in groups); passed=sum(g[-1] is not None and g[-1]>=1.33 for g in groups)
         head(r,2,10,f'ADCOLE {i+1}  /  LÍNEA {i+1}',bg=NAVY if i==0 else '245371')
         box(r,11,r,17,f'{valid}/{len(groups)} calculables',bg='DDE9F0',fg=INK,bold=True,size=12,align='center')
@@ -297,11 +309,11 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         rowheight(r+19,16)
     for j,(_,c,t) in enumerate(BANDS):
         start_col=2+j*4 if j<3 else 15+(j-3)*4
-        box(73,start_col,73,start_col+3,t,bg=c,fg=WHITE if j in (0,1,5) else INK,bold=True,align='center',size=11)
-    box(74,2,74,26,'Referencia roja discontinua: 1.33  |  N/D sin barra. Consulte los valores y N a la derecha de esta hoja.',bg=PALE,fg=MUTED,size=11)
-    box(75,2,75,26,f'Piezas sin línea excluidas del global: {unknown:,}  |  Reportes con incidencias en la base: {errors:,}  |  Una pieza puede aparecer en varios defectos.',bg=PALE,fg='755820' if unknown or errors else MUTED,size=10,bold=bool(unknown or errors))
-    box(76,2,76,26,'El FTQ utiliza el marcador NOK original de Adcole. El Ppk usa los límites de dibujo y la metodología actual; no certifica estabilidad del proceso.',bg=PALE,fg=MUTED,size=10)
-    for row in range(1,max(76,helper)+1):
+        box(63,start_col,63,start_col+3,t,bg=c,fg=WHITE if j in (0,1,5) else INK,bold=True,align='center',size=11)
+    box(64,2,64,26,'Referencia roja discontinua: 1.33  |  N/D sin barra. Consulte los valores y N a la derecha de esta hoja.',bg=PALE,fg=MUTED,size=11)
+    box(65,2,65,26,f'Piezas sin línea excluidas del global: {unknown:,}  |  Reportes con incidencias en la base: {errors:,}  |  Una pieza puede aparecer en varios defectos.',bg=PALE,fg='755820' if unknown or errors else MUTED,size=10,bold=bool(unknown or errors))
+    box(66,2,66,26,'El FTQ utiliza el marcador NOK original de Adcole. El Ppk usa los límites de dibujo y la metodología actual; no certifica estabilidad del proceso.',bg=PALE,fg=MUTED,size=10)
+    for row in range(1,max(66,helper)+1):
         ws.append([grid.get((row,c)) for c in range(1,38)])
     # Source sheets retain their existing order, while the user opens on the report.
     wb.active=wb.index(ws)
