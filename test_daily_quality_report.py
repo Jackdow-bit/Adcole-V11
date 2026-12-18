@@ -1,4 +1,4 @@
-"""Regression tests for the native V3 workbook; fixtures are entirely synthetic."""
+"""Regression tests for the native executive workbook; fixtures are entirely synthetic."""
 from datetime import datetime
 from io import BytesIO
 from math import isclose
@@ -68,6 +68,14 @@ def verify_daily_package(source):
     assert ws['U8'].value==ws['J18'].value+ws['W18'].value
     assert ws['H8'].value==ws['O8'].value+ws['U8'].value
     if ws['H8'].value:assert isclose(ws['E8'].value,ws['O8'].value/ws['H8'].value)
+    # Compact geometry is a design requirement: the previous header and FTQ
+    # section was 617 pt high and each capability chart was 378 pt high.
+    assert sum(ws.row_dimensions[r].height for r in range(2,31))<=450
+    for top in (34,54):
+        chart_height=sum(ws.row_dimensions[r].height for r in range(top,top+18))
+        assert 320<=chart_height<=345  # preserve room for all inclined labels
+    assert ws['O8'].fill.fgColor.rgb!=ws['U8'].fill.fgColor.rgb
+    assert ws['B33'].value.startswith('ADCOLE 1') and ws['B53'].value.startswith('ADCOLE 2')
     return wb
 
 
@@ -103,7 +111,8 @@ def test_daily():
     b=backend.export_excel(db,'Acumulado',dashboards=False,daily_report=True)
     wb=verify_daily_package(BytesIO(b));ws=wb['Daily Quality Report']
     assert ws['O14'].value=='N/D' and ws['O18'].value==0 and ws['H29'].value=='N/D'
-    assert '0/36 calculables' in ws['B53'].value
+    assert '0/36 calculables' in ws['K53'].value
+    assert '0 características ≥ 1.33' == ws['R53'].value
     db.close()
     print('OK Daily Quality Report: ranks, thresholds, source NOK, counts, missing line, cutoff, no images, memory fallback')
 
