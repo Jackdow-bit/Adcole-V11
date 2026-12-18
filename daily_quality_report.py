@@ -8,10 +8,14 @@ from math import ceil, floor, isfinite
 
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.chart import BarChart, DoughnutChart, LineChart, Reference
+from openpyxl.chart.axis import ChartLines
 from openpyxl.chart.data_source import AxDataSource, NumData, NumVal, StrData, StrRef, StrVal
+from openpyxl.chart.label import DataLabel, DataLabelList
+from openpyxl.chart.shapes import GraphicalProperties
 from openpyxl.chart.series import DataPoint
 from openpyxl.chart.text import RichText
 from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
+from openpyxl.drawing.line import LineProperties
 from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties, RichTextProperties
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -30,6 +34,38 @@ PREFIX = {'Apoyos':'A', 'Levas':'L', 'Base Circle':'BC', 'Lift Area':'LA', 'Chat
 
 def color(value):
     return next((c for limit, c, _ in BANDS if value is not None and value >= limit), 'AAB8C2')
+
+
+def chart_text(size=9, fg=INK, rotation=0, bold=False):
+    """Explicit font and orientation; don't depend on Excel's auto chart style."""
+    props=CharacterProperties(sz=int(size*100),solidFill=fg,b=bold)
+    return RichText(bodyPr=RichTextProperties(rot=rotation,vert='horz'),
+                    p=[Paragraph(pPr=ParagraphProperties(defRPr=props),endParaRPr=props)])
+
+
+def configure_ppk_chart(bars, line, values, low, high):
+    """Shared and explicitly visible axes for Excel's native column/line combination."""
+    x,y=bars.x_axis,bars.y_axis
+    x.axPos='b';x.delete=False;x.tickLblPos='low';x.tickLblSkip=1;x.tickMarkSkip=1
+    x.auto=False;x.lblAlgn='ctr';x.noMultiLvlLbl=True;x.crosses='autoZero'
+    x.txPr=chart_text(size=9,rotation=-3600000)
+    x.spPr=GraphicalProperties(ln=LineProperties(solidFill='A1B4C4',w=9525))
+    y.axPos='l';y.delete=False;y.tickLblPos='nextTo';y.crosses='autoZero';y.crossBetween='between'
+    y.scaling.min=low;y.scaling.max=high;y.numFmt='0.00';y.txPr=chart_text(size=9)
+    span=high-low
+    y.majorUnit=next((s for s in (.25,.5,1,2,5,10,20,50,100,200,500,1000) if span/s<=8),span/6)
+    y.spPr=GraphicalProperties(ln=LineProperties(solidFill='A1B4C4',w=9525))
+    y.majorGridlines=ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill='DCE5EC',w=7620)))
+    bars.dLbls=DataLabelList(delete=False,numFmt='0.00',dLblPos='outEnd',showVal=True,
+                             showCatName=False,showSerName=False,txPr=chart_text(size=8,bold=True),
+                             dLbl=[DataLabel(idx=j,showVal=False) for j,v in enumerate(values) if v is None])
+    # Exactly the same two native axes are used by the reference series.
+    line.x_axis=x;line.y_axis=y
+    line.dLbls=DataLabelList(delete=False,showVal=False,showCatName=False,showSerName=False,
+                             dLbl=[DataLabel(idx=0,showVal=True,numFmt='0.00',dLblPos='t',txPr=chart_text(size=10,fg='B13B49',bold=True))])
+    bars.graphical_properties=GraphicalProperties(solidFill=WHITE,ln=LineProperties(solidFill='DCE5EC',w=9525))
+    bars.display_blanks='gap'
+    bars+=line
 
 
 def finite(value):
@@ -160,7 +196,6 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         ring.add_data(Reference(ws,min_col=29,min_row=2,max_row=3));categories(ring.series[0],28,2,['OK','NOK']);cache(ring.series[0],[good,bad])
         for i,c in enumerate(('43C79A','D75C65')):
             p=DataPoint(idx=i);p.graphicalProperties.solidFill=c;p.graphicalProperties.line.noFill=True;ring.series[0].data_points.append(p)
-        from openpyxl.chart.shapes import GraphicalProperties
         ring.graphical_properties=GraphicalProperties(solidFill=NAVY)
         anchor(ring,7,2,10,4)
     highest=max((count for d in lines for _,_,count in d['top']),default=1)
@@ -203,7 +238,11 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
     rowheight(31,30)
     box(32,2,32,26,'Ppk descriptivo por grupo de característica, área y límites · N/D: sin datos, sin dispersión o sin especificación.',bg='FFF1D6',fg='755820',size=11)
     all_valid=[g[-1] for d in lines for g in d['groups'] if g[-1] is not None]
-    low=min(0,floor(min(all_valid,default=0))); high=max(2,ceil(max(all_valid,default=2)))
+    # Reserve headroom above/below the extreme bars for the numerical labels.
+    vmin=min(all_valid,default=0);vmax=max(all_valid,default=0)
+    padding=max(.12,(max(vmax,2)-min(vmin,0))*.07)
+    low=min(0,floor(vmin-padding)) if vmin<0 else 0
+    high=max(2,ceil(max(vmax+padding,1.33+padding)))
     helper=7
     for i,d in enumerate(lines):
         r=33 if i==0 else 53
@@ -211,6 +250,7 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         box(r,2,r,26,f'ADCOLE {i+1}  /  LÍNEA {i+1}    ·    {valid}/{len(groups)} calculables    ·    {passed} ≥ 1.33    ·    Mayor a menor',bg=WHITE,fg=INK,size=14,bold=True)
         rowheight(r,25)
         for rr in range(r+1,r+19):
+            rowheight(rr,21)
             for c in range(2,27):cell(rr,c,bg=WHITE)
         # Detailed data remains in native cells to the right of the print area.
         for j,label_ in enumerate(('Etiqueta','Área','Característica','LSL','USL','N','Pp','Ppk','Objetivo','Grupo válido'),28):cell(helper,j,label_,bg=NAVY,fg=WHITE,bold=True)
@@ -226,13 +266,9 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         categories(series,28,start,labs);cache(series,vals)
         for k,v in enumerate(vals):
             p=DataPoint(idx=k);p.graphicalProperties.solidFill=color(v);p.graphicalProperties.line.noFill=True;series.data_points.append(p)
-        bars.y_axis.scaling.min=low; bars.y_axis.scaling.max=high; bars.y_axis.title='Ppk'
-        bars.y_axis.numFmt='0.00';bars.x_axis.tickLblPos='low';bars.x_axis.tickLblSkip=1
-        bars.x_axis.txPr=RichText(bodyPr=RichTextProperties(rot=-3600000),p=[Paragraph(pPr=ParagraphProperties(defRPr=CharacterProperties(sz=850,solidFill=MUTED)))])
-        bars.display_blanks='gap'
         line=LineChart();line.add_data(Reference(ws,min_col=36,min_row=start,max_row=end));s=line.series[0]
         categories(s,28,start,labs);cache(s,[1.33]*len(labs));s.graphicalProperties.line.solidFill='B13B49';s.graphicalProperties.line.prstDash='dash';s.graphicalProperties.line.width=28575;s.marker.symbol='none'
-        bars+=line;anchor(bars,r+1,2,r+18,26)
+        configure_ppk_chart(bars,line,vals,low,high);anchor(bars,r+1,2,r+18,26)
         box(r+19,2,r+19,26,'A · APOYOS     L · LEVAS     BC · BASE CIRCLE     LA · LIFT AREA     CA · CHATTER APOYOS',bg=WHITE,fg=BLUE,bold=True,size=11,align='center')
     for j,(_,c,t) in enumerate(BANDS):
         start_col=2+j*4 if j<3 else 15+(j-3)*4

@@ -2,6 +2,9 @@
 from datetime import datetime
 from io import BytesIO
 from math import isclose
+from statistics import mean, stdev
+from collections import defaultdict
+from pathlib import Path
 from zipfile import ZipFile
 from unittest.mock import patch
 import os
@@ -25,9 +28,10 @@ def verify_daily_package(source):
         for p in z.namelist():
             if p.startswith('xl/charts/chart') and p.endswith('.xml'):
                 chart=E.fromstring(z.read(p)); bar=chart.find('.//{*}barChart');line=chart.find('.//{*}lineChart')
-                if bar is not None and line is not None:charts.append((bar,line))
+                if bar is not None and line is not None:charts.append((chart,bar,line))
         assert len(charts)==2
-        for bar,line in charts:
+        scales=[]
+        for chart,bar,line in charts:
             values=[float(x.text) for x in bar.findall('.//{*}val//{*}numCache/{*}pt/{*}v')]
             assert len(values)<=int(bar.find('.//{*}numCache/{*}ptCount').get('val'))
             assert values==sorted(values,reverse=True)
@@ -35,6 +39,20 @@ def verify_daily_package(source):
             assert colors[:len(values)]==[color(x) for x in values]
             target=[float(x.text) for x in line.findall('.//{*}val//{*}numCache/{*}pt/{*}v')]
             assert len(target)==int(bar.find('.//{*}numCache/{*}ptCount').get('val')) and set(target)=={1.33}
+            # Excel desktop exposed omitted visibility flags / two lateral axes.
+            x=chart.find('.//{*}catAx');y=chart.find('.//{*}valAx')
+            assert x.find('{*}axPos').get('val')=='b' and y.find('{*}axPos').get('val')=='l'
+            assert x.find('{*}delete').get('val')=='0' and y.find('{*}delete').get('val')=='0'
+            assert x.find('{*}tickLblPos').get('val')=='low' and x.find('{*}tickLblSkip').get('val')=='1'
+            assert y.find('{*}tickLblPos').get('val')=='nextTo' and y.find('{*}majorUnit') is not None
+            scale=y.find('{*}scaling');limits=tuple(float(scale.find('{*}'+tag).get('val')) for tag in ('min','max'))
+            scales.append(limits);assert limits[0]<=min(values,default=0) and limits[1]>max([1.33]+values)
+            labels=bar.findall('.//{*}cat//{*}strCache/{*}pt/{*}v')
+            assert len(labels)==len(target) and all(x.text for x in labels)
+            assert bar.find('{*}dLbls/{*}showVal').get('val')=='1'
+            assert line.find('{*}dLbls/{*}dLbl/{*}showVal').get('val')=='1'
+            assert [x.get('val') for x in bar.findall('{*}axId')]==[x.get('val') for x in line.findall('{*}axId')]
+        assert scales[0]==scales[1]
         for p in z.namelist():
             if p.startswith('xl/slicerCaches/') and p.endswith('.xml'):
                 assert int(E.fromstring(z.read(p)).find('.//{*}pivotTable').get('tabId')) in (9,10,11,12)
@@ -86,4 +104,39 @@ def test_daily():
     print('OK Daily Quality Report: ranks, thresholds, source NOK, counts, missing line, cutoff, no images, memory fallback')
 
 
-if __name__=='__main__':test_daily()
+def visual_sample(path):
+    """Synthetic measurements with known coverage of all six capability bands."""
+    db=backend.initialize(':memory:');seed(db,1,15)
+    try:
+        groups=defaultdict(list)
+        for rowid,line,area,char,lo,hi,value in db.execute('''SELECT rowid,line,area,characteristic,lsl,usl,measurement FROM measurements WHERE family!='Chatter Journal Ford' AND measurement IS NOT NULL AND lsl IS NOT NULL AND usl IS NOT NULL ORDER BY line,area,characteristic,lsl,usl,rowid'''):
+            groups[line,area,char,lo,hi].append((rowid,value))
+        # Re-scale the underlying synthetic readings instead of hard-coding Ppk.
+        # Preserve the original synthetic NOK markers and piece counts.
+        targets=(3.60,3.20,2.55,2.10,1.82,1.55,1.40,1.22,1.06,.88,.75,.54,.43)
+        offsets=defaultdict(int)
+        for (line,area,char,lo,hi),items in groups.items():
+            if len(items)<2 or hi<=lo:continue
+            vals=[v for _,v in items];sd=stdev(vals)
+            if sd<=0:continue
+            target=targets[(offsets[line]+(0 if line=='Línea 1' else 5))%len(targets)]
+            offsets[line]+=1
+            center=(hi+lo)/2;desired_sd=(hi-lo)/(6*target);m=mean(vals)
+            db.executemany('UPDATE measurements SET measurement=? WHERE rowid=?',[(center+(v-m)/sd*desired_sd,rowid) for rowid,v in items])
+        db.commit()
+        for line in ('Línea 1','Línea 2'):
+            assert len({color(x[-1]) for x in summarize_line(db,line)['groups'] if x[-1] is not None})==6
+        path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+        warnings=[]
+        path.write_bytes(backend.export_excel(db,'Acumulado',daily_report=True,daily_sample=True,on_warning=warnings.append))
+        assert not warnings,warnings
+        wb=verify_daily_package(path)
+        assert 'DATOS SINTÉTICOS' in wb['Daily Quality Report']['H4'].value and len(wb.worksheets)==12
+        print('OK sample with six Ppk bands in each line',path)
+    finally:db.close()
+
+
+if __name__=='__main__':
+    import sys
+    if len(sys.argv)==3 and sys.argv[1]=='--visual':visual_sample(sys.argv[2])
+    else:test_daily()
