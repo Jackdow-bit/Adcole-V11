@@ -636,7 +636,7 @@ def integrate(base, filename):
                 content(path, "drawingml.chart")
                 hist.find(".//{*}chart").set(RID, link(drawing, "chart", path))
                 write(path, histogram_chart(data))
-                anchor(hist, 7, 24, 5, 8)
+                anchor(hist, 7, 13, 5, 19)
                 draw.append(hist)
                 draw.append(bars)
             else:
