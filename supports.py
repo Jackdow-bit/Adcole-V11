@@ -126,19 +126,28 @@ def profile(names, data, capacity, sheet_index):
         add(ser, "idx", val=i)
         add(ser, "order", val=i)
         add(add(ser, "tx"), "v").text = labels[i]
-        ln = add(add(ser, "spPr"), "ln", A, w=20000)
+        ln = add(add(ser, "spPr"), "ln", A, w=28575 if i == 0 else 19050)
         if i == 3:
             add(ln, "noFill")
+        elif i == 0:
+            fill = add(ln, "gradFill", A, rotWithShape=1)
+            stops = add(fill, "gsLst")
+            for position, shade in ((0, "0891B2"), (100000, "67E8F9")):
+                add(add(stops, "gs", pos=position), "srgbClr", val=shade)
+            add(fill, "lin", ang=0, scaled=1)
         else:
             add(add(ln, "solidFill"), "srgbClr", val=color)
-            if i:
-                add(ln, "prstDash", val="dash")
+            add(ln, "prstDash", val="dash")
         marker = add(ser, "marker")
         add(marker, "symbol", val="none" if i in (1, 2) else "circle")
         add(marker, "size", val=8 if i == 3 else 3)
         props = add(marker, "spPr")
         add(add(props, "solidFill", A), "srgbClr", val=color)
-        add(add(props, "ln", A), "noFill")
+        outline = add(props, "ln", A, w=12700)
+        if i == 3:
+            add(add(outline, "solidFill"), "srgbClr", val="FFE4E6")
+        else:
+            add(outline, "noFill")
         for field, kind, column in [("cat", "str", "AB"), ("val", "num", col)]:
             ref = add(add(ser, field), kind + "Ref")
             add(ref, "f").text = sheet + "Perfil_" + column
