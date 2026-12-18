@@ -69,7 +69,7 @@ def point_order(value):
     return (2, str(value))
 
 
-def record_cache(src, out, path, table, axis, filters, expected, lot=None):
+def record_cache(src, out, path, table, axis, filters, expected, lot=None, concentration=None):
     # Only categorical fields need dictionaries. Stream numeric values and filenames.
     books = {i: {} for i in filters}
     if axis == 4:
@@ -90,6 +90,9 @@ def record_cache(src, out, path, table, axis, filters, expected, lot=None):
         for record in it:
             if lot is not None:
                 lot.observe(record)
+            if concentration is not None and record[8] == "Nok":
+                point = record[axis]
+                concentration[point] = concentration.get(point, 0) + 1
             count += 1
             line = ["<r>"]
             for j, v in enumerate(record):
@@ -456,6 +459,48 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     return cache
 
 
+def rejection_panel(ws, styles, counts, n):
+    """Official NOK measurements by physical position, fixed for exported lot."""
+    from supports import palette
+    from engicom_core import APOYO_IDS
+
+    ids = palette(styles)
+    cells = ws.find("{*}sheetData")
+    merges = ws.find("{*}mergeCells")
+    positions = list(APOYO_IDS) if n == 1 else list(range(1, 17))
+    start = 46 if n == 1 else 25
+    label = "APOYO" if n == 1 else "LEVA"
+
+    def put(r, col, value, style, end=None):
+        row = cells.find(f"{{{S}}}row[@r='{r}']")
+        if row is None:
+            row = add(cells, "row", r=r, ht=22, customHeight=1)
+        cell = add(row, "c", r=f"{col}{r}", s=ids[style])
+        if isinstance(value, str):
+            cell.set("t", "inlineStr")
+            add(add(cell, "is"), "t").text = value
+        else:
+            add(cell, "v").text = str(value)
+        if end:
+            add(merges, "mergeCell", ref=f"{col}{r}:{end}{r}")
+
+    put(start, "A", f"CONCENTRACIÓN DE RECHAZOS POR {label}  /  LOTE EXPORTADO  /  NOK #", "head", "L")
+    normalized = {str(k): v for k, v in counts.items()}
+    if n == 2:
+        normalized = {str(int(float(k))): v for k, v in counts.items() if k is not None and str(k).replace(".", "", 1).isdigit()}
+    values = [normalized.get(str(p), 0) for p in positions]
+    for i, (p, v) in enumerate(zip(positions, values)):
+        r = start + 1 + 2 * (i // 8)
+        col = "BCDEFGHI"[i % 8]
+        put(r, col, str(p), "head")
+        put(r + 1, col, v, "bad" if v else "text")
+    affected = sum(v > 0 for v in values)
+    summary = start + (3 if n == 1 else 5)
+    put(summary, "A", f"{affected} de {len(positions)} posiciones con NOK  |  Concentración: {affected/len(positions):.1%}  |  Mediciones NOK: {sum(values)}", "hint", "L")
+    merges.set("count", str(len(merges)))
+    cells[:] = sorted(cells, key=lambda row: int(row.get("r")))
+
+
 def integrate(base, filename):
     from supports import Lot, decorate, profile, ranking_chart, histogram_chart
 
@@ -592,6 +637,7 @@ def integrate(base, filename):
             source = table.get("displayName")
             expected = int(table.get("ref").split(":L")[1]) - 1
             lot = Lot() if n == 1 else None
+            concentration = {} if n in (1, 2) else None
             headers, books, selected, count, data, blanks, numeric = record_cache(
                 src,
                 out,
@@ -601,6 +647,7 @@ def integrate(base, filename):
                 filters,
                 expected,
                 lot,
+                concentration,
             )
             write(
                 definition_path,
@@ -618,9 +665,10 @@ def integrate(base, filename):
                 ranking = lot.ranking()
                 decorate(page, styles, lot, data, capacity, ranking)
                 del lot
+                rejection_panel(page, styles, concentration, n)
                 write(ws, page)
                 del page
-                anchor(draw[0], 0, 13, 7, 37)
+                anchor(draw[0], 0, 13, 7, 32)
                 bars = deepcopy(draw[0])
                 props = bars.find(".//{*}cNvPr")
                 props.attrib.update({"id": "5", "name": "Ppk del lote"})
@@ -628,7 +676,7 @@ def integrate(base, filename):
                 content(path, "drawingml.chart")
                 bars.find(".//{*}chart").set(RID, link(drawing, "chart", path))
                 write(path, ranking_chart(ranking[:8]))
-                anchor(bars, 7, 34, 5, 16)
+                anchor(bars, 7, 34, 5, 11)
                 hist = deepcopy(draw[0])
                 props = hist.find(".//{*}cNvPr")
                 props.attrib.update({"id": "6", "name": "Distribución dimensional"})
@@ -640,7 +688,9 @@ def integrate(base, filename):
                 draw.append(hist)
                 draw.append(bars)
             else:
-                anchor(draw[0], 0, 11, 12, 17)
+                anchor(draw[0], 0, 11, 12, 13 if n == 2 else 17)
+                if n == 2:
+                    rejection_panel(page, styles, concentration, n)
                 write(ws, page)
                 del page
             write(graph, chart(title, n, data, filename))
