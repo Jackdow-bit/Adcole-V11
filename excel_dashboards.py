@@ -620,7 +620,7 @@ def integrate(base, filename):
                 del lot
                 write(ws, page)
                 del page
-                anchor(draw[0], 0, 34, 7, 16)
+                anchor(draw[0], 0, 13, 7, 37)
                 bars = deepcopy(draw[0])
                 props = bars.find(".//{*}cNvPr")
                 props.attrib.update({"id": "5", "name": "Ppk del lote"})
