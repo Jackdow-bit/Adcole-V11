@@ -213,7 +213,7 @@ def dashboard_budget():
     return min(limits) if limits else math.inf
 
 
-def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,daily_cutoff=None):
+def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,daily_cutoff=None,daily_sample=False):
     """Excel compacto: solo hojas solicitadas; mediciones escritas en streaming."""
     from openpyxl import Workbook
     out=io.BytesIO();wb=Workbook(write_only=True)
@@ -378,7 +378,7 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,d
         if scope!='Acumulado':
             raise ValueError('Daily Quality Report requiere la vista Acumulado (las dos líneas).')
         from daily_quality_report import add_daily_report
-        add_daily_report(wb,db,cutoff=daily_cutoff)
+        add_daily_report(wb,db,cutoff=daily_cutoff,sample=daily_sample)
     wb.save(out)
     base = out.getvalue()
     if not dashboards:

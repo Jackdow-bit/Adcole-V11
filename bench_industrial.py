@@ -98,7 +98,7 @@ def run(n, folder):
         t = time.perf_counter()
         errors = []
         # Actions publishes a synthetic workbook for review, never a dated daily cut.
-        data = backend.export_excel(db, "Acumulado", on_warning=errors.append, daily_report=True)
+        data = backend.export_excel(db, "Acumulado", on_warning=errors.append, daily_report=True, daily_sample=True)
         elapsed = time.perf_counter() - t
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
         db.close()

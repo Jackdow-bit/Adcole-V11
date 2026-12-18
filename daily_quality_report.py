@@ -88,7 +88,7 @@ def summarize_line(db, line):
             'top':top, 'groups':data}
 
 
-def add_daily_report(wb, db, cutoff=None):
+def add_daily_report(wb, db, cutoff=None, sample=False):
     """Append the approved V3 sheet; cutoff is a user-attested local end time."""
     lines = [summarize_line(db, 'Línea 1'), summarize_line(db, 'Línea 2')]
     n = sum(d['n'] for d in lines); good = sum(d['good'] for d in lines); bad = n-good
@@ -128,7 +128,9 @@ def add_daily_report(wb, db, cutoff=None):
     box(2,2,2,7,'ENGICOM',bg=DARK,fg='70D4C9',bold=True,size=15)
     box(3,2,4,7,'GODZILLA',bg=DARK,fg=WHITE,bold=True,size=30)
     box(2,8,3,26,'REPORTE DIARIO DE CALIDAD',bg=DARK,fg=WHITE,bold=True,size=24)
-    if cutoff:
+    if sample:
+        period = 'ADCOLE 1 + 2  |  DATOS SINTÉTICOS DE PRUEBA · NO USAR PARA PRODUCCIÓN'
+    elif cutoff:
         period = f'ADCOLE 1 + 2  |  {(cutoff-timedelta(hours=24)):%d/%m/%Y %H:%M} – {cutoff:%d/%m/%Y %H:%M}  |  Corte declarado'
     else: period = 'ADCOLE 1 + 2  |  Base cargada · periodo de 24 h no confirmado'
     box(4,8,4,26,period,bg=DARK,fg='B4D2DF',size=12)
