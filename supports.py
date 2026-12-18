@@ -254,37 +254,16 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         "head",
         'IF(COUNTA(F54:Z54)>0,"SELECCIÓN MÚLTIPLE   /   Solo primera característica visible","PERFIL DIMENSIONAL   /   APOYO × PIEZA   •   mm")',
     )
-    put(
-        13, "H:L", "PPK POR CARACTERÍSTICA     /     LOTE     •     META ≥ 1.33", "head"
-    )
-    for col, title in zip("HIJKL", ["Característica", "LIE / LSE", "N", "Pp", "Ppk ↓"]):
-        put(14, col, title, "hint")
-    for i in range(max(8, len(ranking))):
-        # Additional engineering limits never overwrite the histogram.
-        r = 15 + i if i < 8 else 55 + i - 8
-        cols = "HIJKL" if i < 8 else ["AD", "AE", "AF", "AG", "AH"]
-        if i >= len(ranking):
-            put(r, "H:L", "", "text")
-            continue
-        name, lo, hi, n, pp, ppk = ranking[i]
+    put(13, "H:L", "DISTRIBUCIÓN DIMENSIONAL (mm)", "head")
+    # Preserve ranking data outside the executive display.
+    for i, (name, lo, hi, n, pp, ppk) in enumerate(ranking):
+        r = 55 + i
         bounds = " / ".join("—" if v is None else f"{v:g}" for v in (lo, hi))
-        for c, v in zip(cols, (name, bounds, n, pp, ppk)):
-            key = "text"
-            if v is not None and c == cols[3]:
-                key = "number"
-            if v is not None and c == cols[4]:
-                key = "pass" if v >= 1.33 else "risk"
-            put(r, c, "N/D" if v is None else v, key)
+        for c, v in zip(("AD", "AE", "AF", "AG", "AH"), (name, bounds, n, pp, ppk)):
+            put(r, c, "N/D" if v is None else v)
         if i < 8:
-            put(r, "AB", rank_label(ranking[i]))
-            put(r, "AC", 1.33)
-    put(
-        23,
-        "H:L",
-        "Ppk descriptivo   •   N/D sin estimación"
-        + ("   •   Más grupos en AD55" if len(ranking) > 8 else ""),
-        "hint",
-    )
+            put(15 + i, "AB", rank_label(ranking[i]))
+            put(15 + i, "AC", 1.33)
     put(24, "H:L", "DISTRIBUCIÓN DIMENSIONAL (mm)", "head",
         'IF(COUNT(C55:C'+str(54+capacity)+')=0,"DISTRIBUCIÓN / SIN DATOS","LIE: "&IF(COUNT(E55:E'+str(54+capacity)+')=0,"N/A",IF(MIN(E55:E'+str(54+capacity)+')=MAX(E55:E'+str(54+capacity)+'),TEXT(MIN(E55:E'+str(54+capacity)+'),"0.0000"),"VARIABLE"))&" | LSE: "&IF(COUNT(D55:D'+str(54+capacity)+')=0,"N/A",IF(MIN(D55:D'+str(54+capacity)+')=MAX(D55:D'+str(54+capacity)+'),TEXT(MAX(D55:D'+str(54+capacity)+'),"0.0000"),"VARIABLE")))')
 
