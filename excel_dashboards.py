@@ -457,7 +457,7 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
 
 
 def integrate(base, filename):
-    from supports import Lot, decorate, profile, ranking_chart
+    from supports import Lot, decorate, profile, ranking_chart, histogram_chart
 
     result = BytesIO()
     with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
@@ -637,6 +637,15 @@ def integrate(base, filename):
                 bars.find(".//{*}chart").set(RID, link(drawing, "chart", path))
                 write(path, ranking_chart(ranking[:8]))
                 anchor(bars, 7, 34, 5, 16)
+                hist = deepcopy(draw[0])
+                props = hist.find(".//{*}cNvPr")
+                props.attrib.update({"id": "6", "name": "Distribución dimensional"})
+                path = "xl/charts/histogram.xml"
+                content(path, "drawingml.chart")
+                hist.find(".//{*}chart").set(RID, link(drawing, "chart", path))
+                write(path, histogram_chart(data))
+                anchor(hist, 7, 24, 5, 8)
+                draw.append(hist)
                 draw.append(bars)
                 draw.append(extra)
             else:
