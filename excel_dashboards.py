@@ -92,7 +92,8 @@ def record_cache(src, out, path, table, axis, filters, expected, lot=None, conce
                 lot.observe(record)
             if concentration is not None and record[8] == "Nok":
                 point = record[axis]
-                concentration[point] = concentration.get(point, 0) + 1
+                counts = concentration["lot"]
+                counts[point] = counts.get(point, 0) + 1
             count += 1
             line = ["<r>"]
             for j, v in enumerate(record):
@@ -115,6 +116,10 @@ def record_cache(src, out, path, table, axis, filters, expected, lot=None, conce
                 selected = {k: record[k] for k in (5, 7) if k in books}
             if any(record[k] != v for k, v in selected.items()):
                 continue
+            if concentration is not None:
+                key = (record[axis], record[8])
+                counts = concentration["selected"]
+                counts[key] = counts.get(key, 0) + 1
             key = (record[1], record[axis])
             g = groups.setdefault(key, [0, 0, None, None])
             if record[6] is not None:
@@ -393,7 +398,8 @@ def sheet(title, axis, data, selected, detail_style, n):
         zoomScale=85,
     )
     add(ws, "sheetFormatPr", defaultRowHeight=15)
-    add(add(ws, "cols"), "col", min=1, max=12, width=18, customWidth=1)
+    add(add(ws, "cols"), "col", min=1, max=17 if n == 2 else 12,
+        width=12.7 if n == 2 else 18, customWidth=1)
     cells = add(ws, "sheetData")
 
     def row(r, values, header=False):
@@ -427,7 +433,7 @@ def sheet(title, axis, data, selected, detail_style, n):
     row(first_row(n)-1, ["Pieza", axis] + [m[1] for m in MEASURES], True)
     for i, record in enumerate(data, first_row(n)):
         row(i, record)
-    add(add(ws, "mergeCells", count=1), "mergeCell", ref="A1:L1")
+    add(add(ws, "mergeCells", count=1), "mergeCell", ref="A1:Q1" if n == 2 else "A1:L1")
     add(ws, "drawing", **{RID: "rId2"})
     sl = extension(ws, "A8765BA9-456A-4dab-B4F3-ACF838C121DE", "slicerList")
     add(sl, "slicer", **{RID: "rId3"})
@@ -443,7 +449,10 @@ def anchor(element, x, y, width, height):
 def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     cache = root("slicerCacheDefinition", X)
     cache.attrib.update({"name": name, "sourceName": header})
-    add(add(cache, "pivotTables"), "pivotTable", tabId=sheet_base + n, name=f"Control{n}")
+    targets = add(cache, "pivotTables")
+    add(targets, "pivotTable", tabId=sheet_base + n, name=f"Control{n}")
+    if n in (1,2):
+        add(targets,"pivotTable",tabId=sheet_base+n,name=f"Rechazos{n}")
     items = add(
         add(add(cache, "data"), "tabular", pivotCacheId=1000 + n),
         "items",
@@ -459,46 +468,148 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     return cache
 
 
-def rejection_panel(ws, styles, counts, n):
-    """Official NOK measurements by physical position, fixed for exported lot."""
+def rejection_pivot(n, axis, headers, books, selected, counts):
+    """A second, hidden pivot on the SAME cache provides real filtered NOK counts.
+    Slicers target both tables; the main measurement pivot is not modified.
+    """
+    from openpyxl.utils import get_column_letter
+    point_ordering = sorted(books[axis], key=point_order)
+    statuses = list(books[8])
+    active_points = [v for v in point_ordering if any((v,t) in counts for t in statuses)]
+    active_statuses = [t for t in statuses if any((v,t) in counts for v in active_points)]
+    pages = [j for j in books if j not in (axis,8)]
+    p = root("pivotTableDefinition")
+    p.attrib.update(dict(name=f"Rechazos{n}",cacheId=str(n),dataCaption="Valores",
+        updatedVersion="6",createdVersion="6",minRefreshableVersion="3",
+        rowGrandTotals="0",colGrandTotals="0",compact="0",compactData="0",
+        gridDropZones="0",useAutoFormatting="1",applyWidthHeightFormats="0"))
+    endcol=get_column_letter(53+max(1,len(active_statuses)))
+    add(p,"location",ref=f"BA55:{endcol}{56+max(1,len(active_points))}",
+        firstHeaderRow=1,firstDataRow=2,firstDataCol=1)
+    fields=add(p,"pivotFields",count=len(headers))
+    order={axis:point_ordering,8:statuses}
+    for j in range(len(headers)):
+        field=add(fields,"pivotField",showAll=0,defaultSubtotal=0,compact=0,outline=0)
+        if j==axis: field.set("axis","axisRow")
+        elif j==8: field.attrib.update(dict(axis="axisCol",dataField="1"))
+        elif j in pages: field.attrib.update(dict(axis="axisPage",multipleItemSelectionAllowed="1"))
+        if j in books and books[j]:
+            vals=order.get(j,list(books[j]))
+            items=add(field,"items",count=len(vals))
+            for v in vals:
+                item=add(items,"item",x=books[j][v])
+                if j in selected and v!=selected[j]:
+                    item.set("h","1")
+    add(add(p,"rowFields",count=1),"field",x=axis)
+    if active_points:
+        items=add(p,"rowItems",count=len(active_points))
+        for v in active_points:
+            add(add(items,"i"),"x",v=point_ordering.index(v))
+    add(add(p,"colFields",count=1),"field",x=8)
+    if active_statuses:
+        items=add(p,"colItems",count=len(active_statuses))
+        for t in active_statuses:
+            add(add(items,"i"),"x",v=statuses.index(t))
+    if pages:
+        fields=add(p,"pageFields",count=len(pages))
+        for j in pages:
+            attrs={"fld":j,"hier":-1}
+            if j in selected: attrs["item"]=list(books[j]).index(selected[j])
+            add(fields,"pageField",**attrs)
+    add(add(p,"dataFields",count=1),"dataField",fld=8,name="Conteo de mediciones",subtotal="count",numFmtId=1)
+    add(p,"pivotTableStyleInfo",name="PivotStyleMedium2",showRowHeaders=1,showColHeaders=1,showRowStripes=0,showColStripes=0,showLastColumn=0)
+    return p, active_points, active_statuses, pages
+
+
+def rejection_panel(ws, styles, concentration, n, headers, axis, selected, active_points, active_statuses, pages):
+    """One row per family, using official '#' decisions and the connected helper pivot."""
     from supports import palette
     from engicom_core import APOYO_IDS
+    from openpyxl.utils import get_column_letter, column_index_from_string
+    ids=palette(styles)
+    cells=ws.find("{*}sheetData")
+    merges=ws.find("{*}mergeCells")
+    add(ws.find("{*}cols"),"col",min=53,max=57,width=18,hidden=1,customWidth=1)
+    positions=list(APOYO_IDS) if n==1 else list(range(1,17))
+    start=46 if n==1 else 25
+    label="APOYO" if n==1 else "LEVA"
+    lastcol="L" if n==1 else "Q"
+    counts=concentration["selected"]
 
-    ids = palette(styles)
-    cells = ws.find("{*}sheetData")
-    merges = ws.find("{*}mergeCells")
-    positions = list(APOYO_IDS) if n == 1 else list(range(1, 17))
-    start = 46 if n == 1 else 25
-    label = "APOYO" if n == 1 else "LEVA"
-
-    def put(r, col, value, style, end=None):
-        row = cells.find(f"{{{S}}}row[@r='{r}']")
+    def put(r,col,value,style="text",end=None,formula=None):
+        row=cells.find(f"{{{S}}}row[@r='{r}']")
         if row is None:
-            row = add(cells, "row", r=r, ht=22, customHeight=1)
-        cell = add(row, "c", r=f"{col}{r}", s=ids[style])
-        if isinstance(value, str):
-            cell.set("t", "inlineStr")
-            add(add(cell, "is"), "t").text = value
-        else:
-            add(cell, "v").text = str(value)
-        if end:
-            add(merges, "mergeCell", ref=f"{col}{r}:{end}{r}")
+            row=add(cells,"row",r=r)
+        if start<=r<=start+4:
+            row.attrib.update(dict(ht="25",customHeight="1"))
+        cell=add(row,"c",r=f"{col}{r}",s=ids[style])
+        if formula: add(cell,"f").text=formula
+        if isinstance(value,str) and not formula:
+            cell.set("t","inlineStr")
+            add(add(cell,"is"),"t").text=value
+        elif value is not None:
+            if isinstance(value,str): cell.set("t","str")
+            add(cell,"v").text=str(value)
+        if end: add(merges,"mergeCell",ref=f"{col}{r}:{end}{r}")
 
-    put(start, "A", f"CONCENTRACIÓN DE RECHAZOS POR {label}  /  LOTE EXPORTADO  /  NOK #", "head", "L")
-    normalized = {str(k): v for k, v in counts.items()}
-    if n == 2:
-        normalized = {str(int(float(k))): v for k, v in counts.items() if k is not None and str(k).replace(".", "", 1).isdigit()}
-    values = [normalized.get(str(p), 0) for p in positions]
-    for i, (p, v) in enumerate(zip(positions, values)):
-        r = start + 1 + 2 * (i // 8)
-        col = "BCDEFGHI"[i % 8]
-        put(r, col, str(p), "head")
-        put(r + 1, col, v, "bad" if v else "text")
-    affected = sum(v > 0 for v in values)
-    summary = start + (3 if n == 1 else 5)
-    put(summary, "A", f"{affected} de {len(positions)} posiciones con NOK  |  Concentración: {affected/len(positions):.1%}  |  Mediciones NOK: {sum(values)}", "hint", "L")
-    merges.set("count", str(len(merges)))
-    cells[:] = sorted(cells, key=lambda row: int(row.get("r")))
+    # Persist matching pivot cells and filter captions as well as the XML definition.
+    for i,j in enumerate(pages, 49):
+        put(i,"BA",headers[j])
+        put(i,"BB",str(selected[j]) if j in selected else "(Todas)")
+    put(55,"BA","Conteo de mediciones")
+    put(55,"BB",headers[8])
+    put(56,"BA",headers[axis])
+    for i,t in enumerate(active_statuses,54):
+        put(56,get_column_letter(i),str(t))
+    for r,v in enumerate(active_points,57):
+        put(r,"BA",v)
+        for i,t in enumerate(active_statuses,54):
+            put(r,get_column_letter(i),counts.get((v,t)))
+
+    put(start,"A",f"CONCENTRACIÓN DE RECHAZOS POR {label}  /  SEGÚN FILTROS  /  NOK #","head",lastcol)
+    put(start+1,"A",label,"head")
+    put(start+2,"A","NOK (med.)","head")
+    vals=[]; refs=[]
+    for i,v in enumerate(positions,2):
+        col=get_column_letter(i)
+        put(start+1,col,v,"head")
+        count=counts.get((v,"Nok"),0)
+        vals.append(count)
+        ref=f"{col}{start+2}"
+        refs.append(ref)
+        put(start+2,col,count,"zero",formula=f'IFERROR(GETPIVOTDATA("Conteo de mediciones",$BA$55,"{headers[axis]}",{col}{start+1},"{headers[8]}","Nok"),0)')
+    a,b=refs[0],refs[-1]
+    affected=sum(v>0 for v in vals)
+    lot_total=sum(concentration["lot"].values())
+    if n==1:
+        put(start+1,"I","POSICIONES CON NOK","head","L")
+        put(start+2,"I",f"{affected} / {len(vals)}","count","L",
+            f'COUNTIF({a}:{b},">0")&" / {len(vals)}"')
+    summary=f"{affected} de {len(vals)} posiciones con NOK  |  Concentración: {affected/len(vals):.1%}  |  Mediciones NOK: {sum(vals)}  |  NOK total del lote: {lot_total}"
+    put(start+3,"A",summary,"hint",lastcol,
+        f'COUNTIF({a}:{b},">0")&" de {len(vals)} posiciones con NOK  |  Concentración: "&TEXT(COUNTIF({a}:{b},">0")/{len(vals)},"0.0%")&"  |  Mediciones NOK: "&SUM({a}:{b})&"  |  NOK total del lote: {lot_total}"')
+    names=" · ".join(str(v) for v,c in zip(positions,vals) if c)
+    nameformula='&'.join(f'IF({ref}>0,{get_column_letter(i)}{start+1}&" · ","")' for i,ref in enumerate(refs,2))
+    put(start+4,"A","Posiciones: "+(names+" · " if names else "ninguna"),"hint",lastcol,
+        f'IF(SUM({a}:{b})=0,"Posiciones: ninguna","Posiciones: "&{nameformula})')
+    # Red only when official NOK count is positive; conditional style follows slicers.
+    dxfs=styles.find("{*}dxfs")
+    if dxfs is None:
+        dxfs=E.Element("{"+S+"}dxfs",count="0")
+        styles.insert(list(styles).index(styles.find("{*}cellStyles"))+1,dxfs)
+    dxf=add(dxfs,"dxf")
+    xf=styles.find("{*}cellXfs")[ids["reject"]]
+    dxf.append(deepcopy(styles.find("{*}fonts")[int(xf.get("fontId"))]))
+    dxf.append(deepcopy(styles.find("{*}fills")[int(xf.get("fillId"))]))
+    dxfs.set("count",str(len(dxfs)))
+    cf=E.Element("{"+S+"}conditionalFormatting",sqref=f"{a}:{b}")
+    rule=add(cf,"cfRule",type="cellIs",dxfId=len(dxfs)-1,priority=1,operator="greaterThan")
+    add(rule,"formula").text="0"
+    ws.insert(list(ws).index(merges)+1,cf)
+    merges.set("count",str(len(merges)))
+    cells[:]=sorted(cells,key=lambda row:int(row.get("r")))
+    for row in cells:
+        row[:]=sorted(row,key=lambda cell:column_index_from_string(''.join(c for c in cell.get("r") if c.isalpha())))
 
 
 def integrate(base, filename):
@@ -637,7 +748,7 @@ def integrate(base, filename):
             source = table.get("displayName")
             expected = int(table.get("ref").split(":L")[1]) - 1
             lot = Lot() if n == 1 else None
-            concentration = {} if n in (1, 2) else None
+            concentration = {"lot":{},"selected":{}} if n in (1, 2) else None
             headers, books, selected, count, data, blanks, numeric = record_cache(
                 src,
                 out,
@@ -655,6 +766,13 @@ def integrate(base, filename):
             )
             write(pivot_path, pivot(n, axis, headers, books, selected, data, fmt_id))
             page = sheet(title, headers[axis], data, selected, detail_style, n)
+            if concentration is not None:
+                helper=f"xl/pivotTables/rejections{n}.xml"
+                content(helper,"pivotTable")
+                link(ws,"pivotTable",helper)
+                link(helper,"pivotCacheDefinition",definition_path)
+                rejection, active_points, active_statuses, pages = rejection_pivot(n,axis,headers,books,selected,concentration["selected"])
+                write(helper,rejection)
             draw = E.parse(
                 str(Path(__file__).with_name("dashboard_drawing.xml"))
             ).getroot()
@@ -665,7 +783,7 @@ def integrate(base, filename):
                 ranking = lot.ranking()
                 decorate(page, styles, lot, data, capacity, ranking)
                 del lot
-                rejection_panel(page, styles, concentration, n)
+                rejection_panel(page, styles, concentration, n, headers, axis, selected, active_points, active_statuses, pages)
                 write(ws, page)
                 del page
                 anchor(draw[0], 0, 13, 7, 32)
@@ -688,12 +806,18 @@ def integrate(base, filename):
                 draw.append(hist)
                 draw.append(bars)
             else:
-                anchor(draw[0], 0, 11, 12, 13 if n == 2 else 17)
+                anchor(draw[0], 0, 11, 17 if n == 2 else 12, 13 if n == 2 else 17)
                 if n == 2:
-                    rejection_panel(page, styles, concentration, n)
+                    rejection_panel(page, styles, concentration, n, headers, axis, selected, active_points, active_statuses, pages)
                 write(ws, page)
                 del page
-            write(graph, chart(title, n, data, filename))
+            # Only one visible profile in Apoyos. It is a native Excel line chart
+            # driven by the slicer-filtered pivot cells; the extra red series
+            # cannot be added safely to a PivotChart using point-index formatting.
+            if n == 1:
+                write(graph, profile(wb.find("{*}definedNames"),data,capacity,sheet_base+n-1))
+            else:
+                write(graph, chart(title, n, data, filename))
             panel = root("slicers", X)
             for k, j in enumerate(filters):
                 serial += 1
@@ -718,7 +842,9 @@ def integrate(base, filename):
                 )
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
-                anchor(shape, x, 5 if n == 1 else 3, 4 if n == 1 and k == 0 else 2, 7)
+                if n == 2:
+                    x=3*k
+                anchor(shape, x, 5 if n == 1 else 3, (3 if k<5 else 2) if n==2 else 4 if n == 1 and k == 0 else 2, 7)
                 props = shape.find(".//{*}cNvPr")
                 props.set("id", str(10 + k))
                 props.set("name", control)
@@ -729,3 +855,4 @@ def integrate(base, filename):
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()
+

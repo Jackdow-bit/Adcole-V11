@@ -71,6 +71,8 @@ def palette(styles):
         ("bad", "442439", "FF8798", 22, 0),
         ("rate", "104438", "6EE7B7", 20, 10),
         ("text", "122B40", "E3EFF8", 10, 0),
+        ("zero", "123D52", "E3EFF8", 18, 0),
+        ("reject", "B82342", "FFFFFF", 18, 0),
         ("number", "122B40", "E3EFF8", 10, 2),
         ("pass", "08705F", "FFFFFF", 11, 2),
         ("risk", "A64A16", "FFFFFF", 11, 2),
@@ -157,7 +159,7 @@ def profile(names, data, capacity, sheet_index):
             add(cache, "ptCount", val=len(data))
             for k, (p, a, x, hi, lo) in enumerate(data):
                 value = (
-                    f"{a} / {int(p)}"
+                    f"{int(p)} / {a}"
                     if kind == "str"
                     else (x, hi, lo, x if outside(x, lo, hi) else None)[i]
                 )
@@ -175,6 +177,8 @@ def profile(names, data, capacity, sheet_index):
         if i == 2:
             grid = add(add(add(ax, "majorGridlines"), "spPr"), "ln", A, w=6500)
             add(add(grid, "solidFill"), "srgbClr", val="335065")
+        axis_title(ax,"Pieza / Apoyo" if i==1 else "Medición (mm)")
+        if i==2:
             add(ax, "numFmt", formatCode="0.0000", sourceLinked=0)
         add(ax, "tickLblPos", val="low")
         add(ax, "crossAx", val=3 - i)
@@ -182,12 +186,7 @@ def profile(names, data, capacity, sheet_index):
     add(add(ch, "legend"), "legendPos", val="b")
     add(ch, "plotVisOnly", val=0)
     add(ch, "dispBlanksAs", val="gap")
-    add(add(add(space, "spPr"), "solidFill", A), "srgbClr", val="0D2235")
-    tx = add(space, "txPr")
-    add(tx, "bodyPr", A)
-    add(tx, "lstStyle", A)
-    run = add(add(add(tx, "p", A), "pPr"), "defRPr", sz=950)
-    add(add(run, "solidFill"), "srgbClr", val="D9EFF8")
+    dark_chart(space,plot)
     return space
 
 
@@ -196,7 +195,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
 
     ids = palette(styles)
     ws.find(".//{*}sheetView").set("zoomScale", "75")
-    add(ws.find("{*}cols"), "col", min=27, max=29, hidden=1, width=16, customWidth=1)
+    add(ws.find("{*}cols"), "col", min=27, max=37, hidden=1, width=16, customWidth=1)
     cells = ws.find("{*}sheetData")
     merges = ws.find("{*}mergeCells")
     merges.clear()
@@ -244,17 +243,17 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     put(
         5,
         "A:L",
-        "FILTROS    /    Perfil, distribución y variación     •     Elija una característica. Para selección múltiple consulte la gráfica dinámica inferior.",
+        "FILTROS    /    Elija una característica por vez. Perfil e histograma se actualizan; Ppk e indicadores corresponden al lote.",
         "hint",
     )
     put(
         13,
         "A:G",
-        "PERFIL DIMENSIONAL    /    APOYO × PIEZA     •     mm",
+        "PERFIL DIMENSIONAL    /    PIEZA × APOYO     •     mm",
         "head",
-        'IF(COUNTA(F54:Z54)>0,"SELECCIÓN MÚLTIPLE   /   Solo primera característica visible","PERFIL DIMENSIONAL   /   APOYO × PIEZA   •   mm")',
+        'IF(COUNTA(F54:Z54)>0,"SELECCIÓN MÚLTIPLE: primera característica visible","PERFIL DIMENSIONAL   /   PIEZA × APOYO  •  mm")',
     )
-    put(13, "H:L", "DISTRIBUCIÓN DIMENSIONAL (mm)", "head")
+
     # Preserve ranking data outside the executive display.
     for i, (name, lo, hi, n, pp, ppk) in enumerate(ranking):
         r = 55 + i
@@ -264,23 +263,31 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         if i < 8:
             put(15 + i, "AB", rank_label(ranking[i]))
             put(15 + i, "AC", 1.33)
-    put(24, "H:L", "DISTRIBUCIÓN DIMENSIONAL (mm)", "head",
-        'IF(COUNT(C55:C'+str(54+capacity)+')=0,"DISTRIBUCIÓN / SIN DATOS","LIE: "&IF(COUNT(E55:E'+str(54+capacity)+')=0,"N/A",IF(MIN(E55:E'+str(54+capacity)+')=MAX(E55:E'+str(54+capacity)+'),TEXT(MIN(E55:E'+str(54+capacity)+'),"0.0000"),"VARIABLE"))&" | LSE: "&IF(COUNT(D55:D'+str(54+capacity)+')=0,"N/A",IF(MIN(D55:D'+str(54+capacity)+')=MAX(D55:D'+str(54+capacity)+'),TEXT(MAX(D55:D'+str(54+capacity)+'),"0.0000"),"VARIABLE")))')
-
+            put(15 + i, "AD", ppk if ppk is not None else None, "number")
     last = 54 + capacity
     values = f"$C$55:$C${last}"
     points = f"$B$55:$B${last}"
-    nums = [x for _, _, x, _, _ in data if x is not None]
-    low, high = (min(nums), max(nums)) if nums else (0, 0)
-    bins = [low + (high - low) * k / 8 for k in range(1, 8)] + [high]
-    counts = [sum(x <= edge for x in nums) for edge in bins]
-    freq = [v - prev for v, prev in zip(counts, [0] + counts)]
+    lower, upper = f"$E$55:$E${last}", f"$D$55:$D${last}"
+    nums, low, high, lo, hi, bins, freq = histogram_data(data)
+    for col, span, bound in (("AI", lower, lo), ("AJ", upper, hi)):
+        put(24, col, bound if bound is not None else "#N/A", "number",
+            f"IF(AND(COUNT({values})>0,COUNT({span})=COUNT({values}),MIN({span})=MAX({span})),MIN({span}),NA())")
+    put(13, "H:L", histogram_title(data), "head",
+        f'"DISTRIBUCIÓN (mm) | LIE: "&IFERROR(TEXT(AI24,"0.0000"),IF(COUNT({lower})=0,"N/A","VARIABLE"))&" | LSE: "&IFERROR(TEXT(AJ24,"0.0000"),IF(COUNT({upper})=0,"N/A","VARIABLE"))')
+    put(25, "AI", low, "number", f'IF(COUNT({values}),MIN(MIN({values}),IFERROR(AI24,MIN({values})),IFERROR(AJ24,MIN({values}))),0)')
+    put(25, "AJ", high, "number", f'IF(COUNT({values}),MAX(MAX({values}),IFERROR(AI24,MAX({values})),IFERROR(AJ24,MAX({values})))+IF(MAX(MAX({values}),IFERROR(AI24,MAX({values})),IFERROR(AJ24,MAX({values})))=AI25,MAX(ABS(AI25)*0.000001,0.000001),0),0)')
+    for col, limit in (("AI", lo), ("AJ", hi)):
+        x = (limit-low)/(high-low)*8 if limit is not None and high>low else "#N/A"
+        for r in (26, 27):
+            put(r, col, x, "number", f'IFERROR(({col}24-$AI$25)/($AJ$25-$AI$25)*8,NA())')
+    for r, y in ((26,0),(27,1)):
+        put(r,"AH",y,"number")
     for i, count in enumerate(freq):
         r = 25 + i
         edge = (
-            f"MAX({values})"
+            f"$AJ$25"
             if i == 7
-            else f"MIN({values})+(MAX({values})-MIN({values}))*{i+1}/8"
+            else f"$AI$25+($AJ$25-$AI$25)*{i+1}/8"
         )
         put(r, "H", bins[i] if nums else "", "text", f'IF(COUNT({values}),{edge},"")')
         prev = f"-SUM(I25:I{r-1})" if i else ""
@@ -289,7 +296,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
             "I",
             count,
             "text",
-            f'IF(ISNUMBER(H{r}),COUNTIF({values},"<="&H{r}){prev},0)',
+            f'IF(ISNUMBER(H{r}),SUMPRODUCT(--ISNUMBER({values}),--({values}<=H{r})){prev},0)',
         )
         put(
             r,
@@ -333,10 +340,10 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     put(
         33,
         "A:G",
-        "ROJO    /    Fuera del límite local, con o sin #     •     Los límites discontinuos cambian por apoyo. Las vistas filtradas usan la primera característica visible.",
+        "ROJO: fuera del límite local, con o sin #.",
         "hint",
     )
-    put(34, "A:G", "GRÁFICA DINÁMICA    /    DETALLE POR PIEZA Y APOYO", "head")
+
     put(34, "H:L", "PPK DEL LOTE    /    REFERENCIA 1.33", "head")
     for r, h in [(1, 38), (4, 42), (13, 25), (33, 21), (34, 22)] + [
         (i, 23) for i in range(26, 33)
@@ -347,9 +354,11 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         r = 55 + i
         x = None
         label = ""
+        piece = None
         if i < len(data):
             p, a, x, hi, lo = data[i]
-            label = f"{a} / {int(p)}"
+            label = f"{int(p)} / {a}"
+            piece = p
             if not outside(x, lo, hi):
                 x = None
         put(
@@ -364,8 +373,9 @@ def decorate(ws, styles, lot, data, capacity, ranking):
             "AB",
             label,
             "text",
-            f'IF(B{r}="","",B{r}&" / "&IF(A{r}="",RIGHT(AB{r-1},LEN(AB{r-1})-FIND("/",AB{r-1})-1),A{r}))',
+            f'IF(B{r}="","",AK{r}&" / "&B{r})',
         )
+        put(r, "AK", piece, "text", f'IF(B{r}="","",IF(A{r}="",AK{r-1},A{r}))')
     # Overflow groups (AD:AH) were written before the AA:AB helpers.
     for r in range(55, 55 + max(0, len(ranking) - 8)):
         rows[r][:] = sorted(
@@ -392,7 +402,7 @@ def ranking_chart(ranking):
     count = len(ranking)
     sheet = "'Dashboard Apoyos'!"
     for i, (kind, title, col) in enumerate(
-        [("barChart", "Ppk", "L"), ("lineChart", "Meta 1.33", "AC")]
+        [("barChart", "Ppk", "AD"), ("lineChart", "Meta 1.33", "AC")]
     ):
         chart = add(plot, kind)
         if not i:
@@ -416,7 +426,7 @@ def ranking_chart(ranking):
                 pt = add(ser, "dPt")
                 add(pt, "idx", val=k)
                 # Native DrawingML gradient; retain the existing 1.33 decision threshold.
-                colors = ("07552F", "4ADE80") if row[-1] >= 1.33 else ("991B1B", "FB7185")
+                colors = ("07552F", "4ADE80") if row[-1] >= 1.66 else ("157347", "86EFAC") if row[-1] >= 1.33 else ("991B1B", "FB7185")
                 fill = add(add(pt, "spPr"), "gradFill", A, rotWithShape=1)
                 stops = add(fill, "gsLst")
                 for position, color in zip((0, 100000), colors):
@@ -449,6 +459,7 @@ def ranking_chart(ranking):
     add(add(ch, "legend"), "legendPos", val="t")
     add(ch, "plotVisOnly", val=0)
     add(ch, "dispBlanksAs", val="gap")
+    dark_chart(space,plot)
     return space
 
 
@@ -457,13 +468,64 @@ def rank_label(row):
     return f"{name} {hi:g}" if name == "Runout" and hi is not None else name
 
 
+def histogram_data(data):
+    measurements = [(x, hi, lo) for _, _, x, hi, lo in data if x is not None]
+    nums = [x for x, _, _ in measurements]
+    def common_bound(i):
+        vals = {row[i] for row in measurements}
+        all_bounds = [row[i+2] for row in data if row[i+2] is not None]
+        return next(iter(vals)) if len(vals) == 1 and None not in vals and len(all_bounds)==len(nums) and len(set(all_bounds))==1 else None
+    lo, hi = common_bound(2), common_bound(1)
+    domain = nums + [x for x in (lo, hi) if x is not None]
+    low, high = (min(domain), max(domain)) if domain else (0, 0)
+    if nums and high == low:
+        high += max(abs(low)*0.000001, 0.000001)
+    bins = [low + (high-low)*k/8 for k in range(1,8)] + [high]
+    cumulative = [sum(x <= edge for x in nums) for edge in bins]
+    freq = [v-prev for v,prev in zip(cumulative,[0]+cumulative)]
+    return nums, low, high, lo, hi, bins, freq
+
+
+def histogram_title(data):
+    nums, _, _, lo, hi, _, _ = histogram_data(data)
+    def label(bound, idx):
+        if bound is not None:
+            return f"{bound:.4f}"
+        return "VARIABLE" if any(row[idx] is not None for row in data) else "N/A"
+    return f"DISTRIBUCIÓN (mm) | LIE: {label(lo,4)} | LSE: {label(hi,3)}"
+
+
+def axis_title(axis, label):
+    title=add(axis,"title")
+    rich=add(add(title,"tx"),"rich")
+    add(rich,"bodyPr",A)
+    add(rich,"lstStyle",A)
+    run=add(add(rich,"p",A),"r",A)
+    add(run,"rPr",A,sz=900)
+    add(run,"t",A).text=label
+    add(title,"overlay",val=0)
+
+
+def dark_chart(space, plot, size=900):
+    # Both chart area and plot area are dark, with light native axis text.
+    for grid in plot.findall(".//{*}majorGridlines"):
+        if grid.find("{*}spPr") is None:
+            line=add(add(grid,"spPr"),"ln",A,w=6350)
+            add(add(line,"solidFill"),"srgbClr",val="335065")
+    for parent in (plot, space):
+        props=add(parent,"spPr")
+        add(add(props,"solidFill",A),"srgbClr",val="0D2235")
+        add(add(props,"ln",A),"noFill")
+    tx=add(space,"txPr")
+    add(tx,"bodyPr",A)
+    add(tx,"lstStyle",A)
+    run=add(add(add(tx,"p",A),"pPr"),"defRPr",sz=size)
+    add(add(run,"solidFill"),"srgbClr",val="D9EFF8")
+
+
 def histogram_chart(data):
     """Native frequency columns backed by the existing filtered bin formulas."""
-    nums = [x for _, _, x, _, _ in data if x is not None]
-    low, high = (min(nums), max(nums)) if nums else (0, 0)
-    bins = [low + (high - low) * k / 8 for k in range(1, 8)] + [high]
-    cumulative = [sum(x <= edge for x in nums) for edge in bins]
-    freq = [v - prev for v, prev in zip(cumulative, [0] + cumulative)]
+    nums, low, high, lo, hi, bins, freq = histogram_data(data)
     space = root("chartSpace", C)
     ch = add(space, "chart")
     add(ch, "autoTitleDeleted", val=1)
@@ -492,6 +554,30 @@ def histogram_chart(data):
     add(chart, "gapWidth", val=10)
     for i in (1, 2):
         add(chart, "axId", val=i)
+    scatter = add(plot,"scatterChart")
+    add(scatter,"scatterStyle",val="line")
+    for i,(name,col,bound) in enumerate((("LIE","AI",lo),("LSE","AJ",hi)),1):
+        ser=add(scatter,"ser")
+        add(ser,"idx",val=i)
+        add(ser,"order",val=i)
+        add(add(ser,"tx"),"v").text=name
+        ln=add(add(ser,"spPr"),"ln",A,w=24000)
+        add(add(ln,"solidFill"),"srgbClr",val="FF607A")
+        add(ln,"prstDash",val="dash")
+        add(add(ser,"marker"),"symbol",val="none")
+        x=(bound-low)/(high-low)*8 if bound is not None and high>low else None
+        for tag,c,vals in (("xVal",col,[x,x]),("yVal","AH",[0,1])):
+            ref=add(add(ser,tag),"numRef")
+            add(ref,"f").text=f"'Dashboard Apoyos'!${c}$26:${c}$27"
+            cache=add(ref,"numCache")
+            add(cache,"formatCode").text="General"
+            add(cache,"ptCount",val=2)
+            for k,v in enumerate(vals):
+                if v is not None:
+                    add(add(cache,"pt",idx=k),"v").text=str(v)
+        add(ser,"smooth",val=0)
+    for i in (3,4):
+        add(scatter,"axId",val=i)
     for i, kind, pos in ((1, "catAx", "b"), (2, "valAx", "l")):
         ax = add(plot, kind)
         add(ax, "axId", val=i)
@@ -504,11 +590,21 @@ def histogram_chart(data):
         add(ax, "tickLblPos", val="low")
         add(ax, "crossAx", val=3-i)
         add(ax, "crosses", val="autoZero")
+        if i == 2:
+            add(ax,"crossBetween",val="between")
+    for i,pos,maximum in ((3,"t",8),(4,"r",1)):
+        ax=add(plot,"valAx")
+        add(ax,"axId",val=i)
+        scale=add(ax,"scaling")
+        add(scale,"orientation",val="minMax")
+        add(scale,"max",val=maximum)
+        add(scale,"min",val=0)
+        add(ax,"delete",val=1)
+        add(ax,"axPos",val=pos)
+        add(ax,"tickLblPos",val="none")
+        add(ax,"crossAx",val=7-i)
+        add(ax,"crosses",val="max")
     add(ch, "plotVisOnly", val=0)
-    add(add(add(space, "spPr"), "solidFill", A), "srgbClr", val="0D2235")
-    tx = add(space, "txPr")
-    add(tx, "bodyPr", A)
-    add(tx, "lstStyle", A)
-    run = add(add(add(tx, "p", A), "pPr"), "defRPr", sz=850)
-    add(add(run, "solidFill"), "srgbClr", val="D9EFF8")
+    add(ch,"dispBlanksAs",val="gap")
+    dark_chart(space,plot,850)
     return space

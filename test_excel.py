@@ -90,11 +90,14 @@ def verify(base, native, n):
                 "min",
             ]
             chart = xml(f"charts/chart{i+10}")
-            assert chart.findtext("{*}pivotSource/{*}name").endswith(
-                wb.find("{*}sheets")[6 + i].get("name") + "!" + p.get("name")
-            )
+            if i != 1:
+                assert chart.findtext("{*}pivotSource/{*}name").endswith(
+                    wb.find("{*}sheets")[6 + i].get("name") + "!" + p.get("name")
+                )
+            else:
+                assert chart.find("{*}pivotSource") is None
             series = chart.findall(".//{*}lineChart/{*}ser")
-            assert len(series) == 3
+            assert len(series) == (4 if i == 1 else 3)
             assert len(series[2].findall("{*}val//{*}pt")) == (0 if i >= 3 else 2 * n)
             panel = xml(f"slicers/slicer{i}")
             assert len(panel) == (5 if i == 1 else 6)
@@ -125,7 +128,8 @@ def test_export():
     native = backend.export_excel(db, "Acumulado")
     verify(BytesIO(base), BytesIO(native), 15)
     wb = load_workbook(BytesIO(native))
-    assert all(len(s._pivots) == sum(c.pivotSource is not None for c in s._charts) == 1 for s in wb.worksheets[7:])
+    assert [len(s._pivots) for s in wb.worksheets[7:]] == [2,2,1,1]
+    assert [sum(c.pivotSource is not None for c in s._charts) for s in wb.worksheets[7:]] == [0,1,1,1]
     messages = []
     with patch("excel_dashboards.integrate", side_effect=RuntimeError("forced")):
         fallback = backend.export_excel(db, "Acumulado", on_warning=messages.append)
@@ -186,3 +190,4 @@ if __name__ == "__main__":
     for n in (1, 15, 60, 500, 1000, 2500):
         verify(f"/tmp/base{n}.xlsx", f"/tmp/native{n}.xlsx", n)
         print("OK", n, flush=True)
+

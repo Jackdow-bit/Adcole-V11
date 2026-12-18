@@ -104,16 +104,18 @@ def verify_connections(z):
         rels = links(path)
         pivot = f"xl/pivotTables/pivotTable{n}.xml"
         drawing = f"xl/drawings/drawing{n+10}.xml"
-        assert len(rels) == 3
-        assert set(rels.values()) == {
+        expected_rels = {
             ("pivotTable", pivot),
             ("drawing", drawing),
             ("slicer", f"xl/slicers/slicer{n}.xml"),
         }
+        if n in (1,2):
+            expected_rels.add(("pivotTable",f"xl/pivotTables/rejections{n}.xml"))
+        assert set(rels.values()) == expected_rels
         graphs = [("chart", f"xl/charts/chart{n+10}.xml")]
         if n == 1:
-            graphs.append(("chart", "xl/charts/profile.xml"))
             graphs.append(("chart", "xl/charts/capability.xml"))
+            graphs.append(("chart", "xl/charts/histogram.xml"))
         assert list(links(drawing).values()) == graphs
         definition = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
         ref = wb.find(f".//{{*}}pivotCache[@cacheId='{n}']")
@@ -214,10 +216,13 @@ def verify(path, pieces):
                 assert sc.get("sourceName") == names[j]
                 targets = sc.findall(".//{*}pivotTable")
                 assert (
-                    len(targets) == 1
+                    len(targets) == (2 if n in (1,2) else 1)
                     and targets[0].get("name") == p.get("name")
                     and targets[0].get("tabId") == str(n + sheet_base)
                 )
+                if n in (1,2):
+                    assert targets[1].get("name")==f"Rechazos{n}"
+                    assert targets[1].get("tabId")==str(n+sheet_base)
                 assert sc.find(".//{*}tabular").get("pivotCacheId") == cache_id
                 items = sc.find(".//{*}items")
                 indices = [int(item.get("x")) for item in items]
@@ -264,13 +269,20 @@ def verify(path, pieces):
                 (i, k) for i in pieces for k in points
             ]
             chart = xml(f"charts/chart{n+10}")
-            assert chart.findtext("{*}pivotSource/{*}name").endswith(
-                wb.find("{*}sheets")[sheet_base - 1 + n].get("name") + "!" + p.get("name")
-            )
+            if n != 1:
+                assert chart.findtext("{*}pivotSource/{*}name").endswith(
+                    wb.find("{*}sheets")[sheet_base - 1 + n].get("name") + "!" + p.get("name")
+                )
             series = chart.findall(".//{*}lineChart/{*}ser")
-            assert len(series) == 3
-            check_labels(series, pieces, points)
-            for k, ser in enumerate(series, 2):
+            assert len(series) == (4 if n == 1 else 3)
+            if n != 1:
+                check_labels(series, pieces, points)
+            else:
+                for ser in series:
+                    assert [pt[0].text for pt in ser.findall("{*}cat//{*}pt")] == [f"{int(i)} / {k}" for i in pieces for k in points]
+                expected_red=[(i,v[2]) for i,v in enumerate(initial) if v[2] is not None and ((v[3] is not None and v[2]>v[3]) or (v[4] is not None and v[2]<v[4]))]
+                assert [(int(x.get("idx")),float(x[0].text)) for x in series[3].findall("{*}val//{*}pt")]==expected_red
+            for k, ser in enumerate(series[:3], 2):
                 values = ser.findall("{*}val//{*}pt")
                 assert [(int(x.get("idx")), float(x[0].text)) for x in values] == [
                     (i, v[k]) for i, v in enumerate(initial) if v[k] is not None
@@ -390,3 +402,4 @@ if __name__ == "__main__":
             verify_daily_package(folder / "Engicom_Acumulado.xlsx")
         from test_daily_quality_report import test_daily
         test_daily()
+
