@@ -413,8 +413,13 @@ def ranking_chart(ranking):
                     continue
                 pt = add(ser, "dPt")
                 add(pt, "idx", val=k)
-                fill = add(add(pt, "spPr"), "solidFill", A)
-                add(fill, "srgbClr", val="08866D" if row[-1] >= 1.33 else "D37520")
+                # Native DrawingML gradient; retain the existing 1.33 decision threshold.
+                colors = ("07552F", "4ADE80") if row[-1] >= 1.33 else ("991B1B", "FB7185")
+                fill = add(add(pt, "spPr"), "gradFill", A, rotWithShape=1)
+                stops = add(fill, "gsLst")
+                for position, color in zip((0, 100000), colors):
+                    add(add(stops, "gs", pos=position), "srgbClr", val=color)
+                add(fill, "lin", ang=5400000, scaled=1)
         for field, typ, c in [("cat", "str", "AB"), ("val", "num", col)]:
             ref = add(add(ser, field), typ + "Ref")
             add(ref, "f").text = f"{sheet}${c}$15:${c}${14+max(1,count)}"
