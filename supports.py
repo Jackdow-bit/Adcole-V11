@@ -67,9 +67,9 @@ def palette(styles):
         ("title", "091B2B", "FFFFFF", 18, 0),
         ("head", "104962", "FFFFFF", 10, 0),
         ("hint", "091B2B", "85E6F2", 10, 0),
-        ("count", "102C41", "37DBED", 17, 0),
-        ("bad", "102C41", "FF697C", 17, 0),
-        ("rate", "102C41", "48E4BB", 17, 10),
+        ("count", "123D52", "67E8F9", 22, 0),
+        ("bad", "442439", "FF8798", 22, 0),
+        ("rate", "104438", "6EE7B7", 20, 10),
         ("text", "122B40", "E3EFF8", 10, 0),
         ("number", "122B40", "E3EFF8", 10, 2),
         ("pass", "08705F", "FFFFFF", 11, 2),
@@ -285,7 +285,9 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         + ("   •   Más grupos en AD55" if len(ranking) > 8 else ""),
         "hint",
     )
-    put(24, "H:L", "DISTRIBUCIÓN    /    FRECUENCIA POR LÍMITE SUPERIOR (mm)", "head")
+    put(24, "H:L", "DISTRIBUCIÓN DIMENSIONAL (mm)", "head",
+        'IF(COUNT(C55:C'+str(54+capacity)+')=0,"DISTRIBUCIÓN / SIN DATOS","LIE: "&IF(COUNT(E55:E'+str(54+capacity)+')=0,"N/A",IF(MIN(E55:E'+str(54+capacity)+')=MAX(E55:E'+str(54+capacity)+'),TEXT(MIN(E55:E'+str(54+capacity)+'),"0.0000"),"VARIABLE"))&" | LSE: "&IF(COUNT(D55:D'+str(54+capacity)+')=0,"N/A",IF(MIN(D55:D'+str(54+capacity)+')=MAX(D55:D'+str(54+capacity)+'),TEXT(MAX(D55:D'+str(54+capacity)+'),"0.0000"),"VARIABLE")))')
+
     last = 54 + capacity
     values = f"$C$55:$C${last}"
     points = f"$B$55:$B${last}"
@@ -357,7 +359,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     )
     put(34, "A:G", "GRÁFICA DINÁMICA    /    DETALLE POR PIEZA Y APOYO", "head")
     put(34, "H:L", "PPK DEL LOTE    /    REFERENCIA 1.33", "head")
-    for r, h in [(1, 34), (4, 30), (13, 22), (33, 21), (34, 22)] + [
+    for r, h in [(1, 38), (4, 42), (13, 25), (33, 21), (34, 22)] + [
         (i, 23) for i in range(26, 33)
     ]:
         rows[r].attrib.update({"ht": str(h), "customHeight": "1"})
