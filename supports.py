@@ -462,3 +462,60 @@ def ranking_chart(ranking):
 def rank_label(row):
     name, lo, hi = row[:3]
     return f"{name} {hi:g}" if name == "Runout" and hi is not None else name
+
+
+def histogram_chart(data):
+    """Native frequency columns backed by the existing filtered bin formulas."""
+    nums = [x for _, _, x, _, _ in data if x is not None]
+    low, high = (min(nums), max(nums)) if nums else (0, 0)
+    bins = [low + (high - low) * k / 8 for k in range(1, 8)] + [high]
+    cumulative = [sum(x <= edge for x in nums) for edge in bins]
+    freq = [v - prev for v, prev in zip(cumulative, [0] + cumulative)]
+    space = root("chartSpace", C)
+    ch = add(space, "chart")
+    add(ch, "autoTitleDeleted", val=1)
+    plot = add(ch, "plotArea")
+    chart = add(plot, "barChart")
+    add(chart, "barDir", val="col")
+    add(chart, "grouping", val="clustered")
+    ser = add(chart, "ser")
+    add(ser, "idx", val=0)
+    add(ser, "order", val=0)
+    add(add(ser, "tx"), "v").text = "Frecuencia"
+    fill = add(add(ser, "spPr"), "gradFill", A, rotWithShape=1)
+    stops = add(fill, "gsLst")
+    for position, color in ((0, "075985"), (100000, "22D3EE")):
+        add(add(stops, "gs", pos=position), "srgbClr", val=color)
+    add(fill, "lin", ang=5400000, scaled=1)
+    for field, col, values in (("cat", "H", bins), ("val", "I", freq)):
+        ref = add(add(ser, field), "numRef")
+        add(ref, "f").text = f"'Dashboard Apoyos'!${col}$25:${col}$32"
+        cache = add(ref, "numCache")
+        add(cache, "formatCode").text = "0.0000" if field == "cat" else "0"
+        add(cache, "ptCount", val=8)
+        for k, value in enumerate(values):
+            if nums or field == "val":
+                add(add(cache, "pt", idx=k), "v").text = str(value)
+    add(chart, "gapWidth", val=10)
+    for i in (1, 2):
+        add(chart, "axId", val=i)
+    for i, kind, pos in ((1, "catAx", "b"), (2, "valAx", "l")):
+        ax = add(plot, kind)
+        add(ax, "axId", val=i)
+        add(add(ax, "scaling"), "orientation", val="minMax")
+        add(ax, "delete", val=0)
+        add(ax, "axPos", val=pos)
+        if i == 2:
+            add(ax, "majorGridlines")
+        add(ax, "numFmt", formatCode="0.0000" if i == 1 else "0", sourceLinked=0)
+        add(ax, "tickLblPos", val="low")
+        add(ax, "crossAx", val=3-i)
+        add(ax, "crosses", val="autoZero")
+    add(ch, "plotVisOnly", val=0)
+    add(add(add(space, "spPr"), "solidFill", A), "srgbClr", val="0D2235")
+    tx = add(space, "txPr")
+    add(tx, "bodyPr", A)
+    add(tx, "lstStyle", A)
+    run = add(add(add(tx, "p", A), "pPr"), "defRPr", sz=850)
+    add(add(run, "solidFill"), "srgbClr", val="D9EFF8")
+    return space
