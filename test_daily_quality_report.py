@@ -11,7 +11,7 @@ import os
 
 from lxml import etree as E
 from openpyxl import load_workbook
-from daily_quality_report import color, summarize_line, expected_groups
+from daily_quality_report import color, summarize_line, expected_groups, rank_defects
 from bench_industrial import backend, seed
 
 
@@ -104,7 +104,37 @@ def verify_daily_package(source):
     return wb
 
 
+def test_directional_defects():
+    db=backend.initialize(':memory:')
+    try:
+        seed(db,1,4)
+        db.execute("UPDATE measurements SET result='Ok'")
+        def flag(piece,char,position,value,marked='Nok'):
+            rowid=db.execute("SELECT rowid FROM measurements WHERE piece=? AND characteristic=? ORDER BY rowid LIMIT 1 OFFSET ?",(piece,char,position)).fetchone()[0]
+            db.execute("UPDATE measurements SET measurement=?,result=? WHERE rowid=?",(value,marked,rowid))
+        # Explicitly test both signed and unsigned comparisons; use actual
+        # limits of each source measurement. Duplicate points on one part
+        # do not multiply its count; a part can exhibit both directions.
+        for char,lo,hi,display in [('Diametro',-.013,.013,'Diámetro'),('AngleErr',-.25,.25,'Ángulo'),("BC-Rad'sErr",-.038,.038,'Radio')]:
+            flag(1,char,0,hi+.001);flag(1,char,1,hi+.001)
+            flag(1,char,2,lo-.001);flag(3,char,0,lo-.001)
+            flag(3,char,1,hi)  # source NOK at upper boundary, no direction
+            flag(3,char,2,None)  # same piece, still one unresolved mode
+            flag(3,char,3,hi+.002,'Ok')  # outside drawing with no source # is not NOK
+            flag(2,char,0,hi+.001)  # other line, must not leak into L1
+        defects={name:count for _,name,count in rank_defects(db,'Línea 1',limit=100)}
+        for label in ('Diámetro','Ángulo','Radio'):
+            assert defects[f'{label} · Sobre medida']==1
+            assert defects[f'{label} · Bajo medida']==2
+            assert defects[f'{label} · NOK sin dirección']==1
+        assert len(rank_defects(db,'Línea 1'))==5
+        assert summarize_line(db,'Línea 1')['bad']==2
+        assert summarize_line(db,'Línea 2')['bad']==1
+    finally:db.close()
+
+
 def test_daily():
+    test_directional_defects()
     assert len(expected_groups())==36
     assert [color(v) for v in (3,1.67,1.33,1,.67,.669,-.2,None)]==['536A34','31895B','8CBF55','E4C343','ED8B34','C33F4B','C33F4B','AAB8C2']
     db=backend.initialize(':memory:');seed(db,1,15)
@@ -150,7 +180,8 @@ def visual_sample(path):
         for rowid,line,area,char,lo,hi,value in db.execute('''SELECT rowid,line,area,characteristic,lsl,usl,measurement FROM measurements WHERE family!='Chatter Journal Ford' AND measurement IS NOT NULL AND lsl IS NOT NULL AND usl IS NOT NULL ORDER BY line,area,characteristic,lsl,usl,rowid'''):
             groups[line,area,char,lo,hi].append((rowid,value))
         # Re-scale the underlying synthetic readings instead of hard-coding Ppk.
-        # Preserve the original synthetic NOK markers and piece counts.
+        # Preserve synthetic piece status counts when creating the directional
+        # demonstration below; only the sample's rejection modes are changed.
         targets=(3.60,3.20,2.55,2.10,1.82,1.55,1.40,1.22,1.06,.88,.75,.54,.43)
         offsets=defaultdict(int)
         for (line,area,char,lo,hi),items in groups.items():
@@ -161,6 +192,19 @@ def visual_sample(path):
             offsets[line]+=1
             center=(hi+lo)/2;desired_sd=(hi-lo)/(6*target);m=mean(vals)
             db.executemany('UPDATE measurements SET measurement=? WHERE rowid=?',[(center+(v-m)/sd*desired_sd,rowid) for rowid,v in items])
+        # Illustrate all three dimensional characteristics and both directions
+        # in the two Top 5 tables, without changing the 15/10/5 piece results.
+        rejected=db.execute("SELECT DISTINCT piece,line FROM measurements WHERE result='Nok' ORDER BY line,piece").fetchall()
+        db.execute("UPDATE measurements SET result='Ok' WHERE result='Nok'")
+        for piece,line in rejected:
+            for char,sign in [('Diametro',1 if line=='Línea 1' else -1),
+                              ('AngleErr',-1 if line=='Línea 1' else 1),
+                              ("BC-Rad'sErr",1 if line=='Línea 1' else -1)]:
+                rowid,lo,hi=db.execute('SELECT rowid,lsl,usl FROM measurements WHERE characteristic=? AND piece=? ORDER BY rowid LIMIT 1',(char,piece)).fetchone()
+                outside=hi+(hi-lo)*.10 if sign>0 else lo-(hi-lo)*.10
+                db.execute("UPDATE measurements SET measurement=?,result='Nok' WHERE rowid=?",(outside,rowid))
+            # Keep a non-directional defect visible as well.
+            db.execute("UPDATE measurements SET result='Nok' WHERE rowid=(SELECT rowid FROM measurements WHERE piece=? AND characteristic='Roundness' ORDER BY rowid LIMIT 1)",(piece,))
         db.commit()
         for line in ('Línea 1','Línea 2'):
             assert len({color(x[-1]) for x in summarize_line(db,line)['groups'] if x[-1] is not None})==6
@@ -170,6 +214,10 @@ def visual_sample(path):
         assert not warnings,warnings
         wb=verify_daily_package(path)
         assert 'DATOS SINTÉTICOS' in wb['Daily Quality Report']['O4'].value and len(wb.worksheets)==12
+        ws=wb['Daily Quality Report']
+        assert [ws[k].value for k in ('J7','M7','P7')]==[15,10,5]
+        assert {'Diámetro · Sobre medida','Ángulo · Bajo medida','Radio · Sobre medida'}.issubset({ws[f'D{r}'].value for r in range(13,18)})
+        assert {'Diámetro · Bajo medida','Ángulo · Sobre medida','Radio · Bajo medida'}.issubset({ws[f'Q{r}'].value for r in range(13,18)})
         print('OK sample with six Ppk bands in each line',path)
     finally:db.close()
 

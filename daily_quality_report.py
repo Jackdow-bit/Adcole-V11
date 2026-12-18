@@ -31,6 +31,41 @@ BANDS = [(3, '536A34', '≥ 3.00'), (1.67, '31895B', '1.67 – < 3.00'),
          (1.33, '8CBF55', '1.33 – < 1.67'), (1, 'E4C343', '1.00 – < 1.33'),
          (.67, 'ED8B34', '0.67 – < 1.00'), (-float('inf'), 'C33F4B', '< 0.67')]
 PREFIX = {'Apoyos':'A', 'Levas':'L', 'Base Circle':'BC', 'Lift Area':'LA', 'Chatter apoyos':'CA'}
+DIRECTIONAL_LABELS = {'Diametro':'Diámetro', 'AngleErr':'Ángulo', "BC-Rad'sErr":'Radio'}
+
+
+def rank_defects(db, line, limit=5):
+    """Unique rejected pieces per family, characteristic and rejection mode.
+
+    Only the original Adcole # marker (result='Nok') establishes a rejection.
+    The stored per-measurement drawing limits establish its direction, if
+    available. A value at or within specification must not acquire a false
+    direction just because Adcole marked it NOK.
+    """
+    rows=db.execute('''WITH classified AS (
+        SELECT CASE WHEN family IN ('Apoyos','Chatter apoyos') THEN 'APOYO'
+                    WHEN family IN ('Levas','chatter Levas') THEN 'LEVA' END AS component,
+               characteristic, piece,
+               CASE WHEN characteristic IN ('Diametro','AngleErr','BC-Rad''sErr') THEN
+                    CASE WHEN typeof(measurement) NOT IN ('real','integer')
+                               OR typeof(lsl) NOT IN ('real','integer')
+                               OR typeof(usl) NOT IN ('real','integer')
+                               OR lsl>=usl
+                               OR abs(measurement)>1.7976931348623157e308
+                               OR abs(lsl)>1.7976931348623157e308
+                               OR abs(usl)>1.7976931348623157e308 THEN 'NOK sin dirección'
+                         WHEN measurement>usl THEN 'Sobre medida'
+                         WHEN measurement<lsl THEN 'Bajo medida'
+                         ELSE 'NOK sin dirección' END
+                    ELSE '' END AS direction
+        FROM measurements WHERE line=? AND result='Nok'
+        AND family IN ('Apoyos','Chatter apoyos','Levas','chatter Levas')
+        )
+        SELECT component,characteristic,direction,COUNT(DISTINCT piece) AS rejected
+        FROM classified GROUP BY component,characteristic,direction
+        ORDER BY rejected DESC,component,characteristic,direction LIMIT ?''',(line,limit)).fetchall()
+    return [(component,f'{DIRECTIONAL_LABELS[char]} · {direction}' if char in DIRECTIONAL_LABELS else char,count)
+            for component,char,direction,count in rows]
 
 
 def color(value):
@@ -114,15 +149,7 @@ def summarize_line(db, line):
     from engicom_backend import piece_status, capability
     ps = piece_status(db, line)
     n = len(ps); bad = int(ps.Resultado.eq('Nok').sum())
-    # A piece can fail multiple characteristics. Count once per family +
-    # characteristic (Base Circle and Lift Area share the chatter-leva family).
-    top = db.execute('''SELECT CASE WHEN family IN ('Apoyos','Chatter apoyos') THEN 'APOYO'
-                               WHEN family IN ('Levas','chatter Levas') THEN 'LEVA' END AS component,
-                              characteristic, COUNT(DISTINCT piece) AS rejected
-                       FROM measurements WHERE line=? AND result='Nok'
-                         AND family IN ('Apoyos','Chatter apoyos','Levas','chatter Levas')
-                       GROUP BY component, characteristic
-                       ORDER BY rejected DESC, component, characteristic LIMIT 5''', (line,)).fetchall()
+    top = rank_defects(db,line)
     groups = {g: (0, None, None) for g in expected_groups()}
     for r in capability(db, line).to_dict('records'):
         g = key(r['Area'], r['Caracteristica'], r['Min'], r['Max'])
@@ -311,8 +338,8 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
         start_col=2+j*4 if j<3 else 15+(j-3)*4
         box(63,start_col,63,start_col+3,t,bg=c,fg=WHITE if j in (0,1,5) else INK,bold=True,align='center',size=11)
     box(64,2,64,26,'Referencia roja discontinua: 1.33  |  N/D sin barra. Consulte los valores y N a la derecha de esta hoja.',bg=PALE,fg=MUTED,size=11)
-    box(65,2,65,26,f'Piezas sin línea excluidas del global: {unknown:,}  |  Reportes con incidencias en la base: {errors:,}  |  Una pieza puede aparecer en varios defectos.',bg=PALE,fg='755820' if unknown or errors else MUTED,size=10,bold=bool(unknown or errors))
-    box(66,2,66,26,'El FTQ utiliza el marcador NOK original de Adcole. El Ppk usa los límites de dibujo y la metodología actual; no certifica estabilidad del proceso.',bg=PALE,fg=MUTED,size=10)
+    box(65,2,65,26,f'Piezas sin línea excluidas del global: {unknown:,}  |  Reportes con incidencias en la base: {errors:,}  |  Una pieza puede aparecer en varios defectos o direcciones.',bg=PALE,fg='755820' if unknown or errors else MUTED,size=10,bold=bool(unknown or errors))
+    box(66,2,66,26,'NOK original Adcole (#). Sobre/bajo según límites de dibujo; NOK sin dirección si no se confirma. Ppk descriptivo: no certifica estabilidad.',bg=PALE,fg=MUTED,size=10)
     for row in range(1,max(66,helper)+1):
         ws.append([grid.get((row,c)) for c in range(1,38)])
     # Source sheets retain their existing order, while the user opens on the report.
