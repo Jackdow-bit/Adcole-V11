@@ -63,7 +63,7 @@ def point_order(value):
     from engicom_core import APOYO_IDS
 
     if value in APOYO_IDS:
-        return (0, len(APOYO_IDS) if value == "Aux:G" else APOYO_IDS.index(value))
+        return (0, APOYO_IDS.index(value))
     if isinstance(value, (int, float)) or str(value).isdecimal():
         return (1, float(value))
     return (2, str(value))
@@ -431,10 +431,10 @@ def anchor(element, x, y, width, height):
         corner[2].text = str(row)
 
 
-def slicer_cache(n, name, header, values, selected, j):
+def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     cache = root("slicerCacheDefinition", X)
     cache.attrib.update({"name": name, "sourceName": header})
-    add(add(cache, "pivotTables"), "pivotTable", tabId=7 + n, name=f"Control{n}")
+    add(add(cache, "pivotTables"), "pivotTable", tabId=sheet_base + n, name=f"Control{n}")
     items = add(
         add(add(cache, "data"), "tabular", pivotCacheId=1000 + n),
         "items",
@@ -535,13 +535,16 @@ def integrate(base, filename):
             defaultSlicerStyle="SlicerStyleLight1",
         )
         serial = 0
+        # The original source tables retain sheet IDs 1–7. Optional report
+        # sheets can precede the four appended pivot dashboards.
+        sheet_base = max(int(sheet.get("sheetId")) for sheet in wb.find("{*}sheets"))
         for n, family in enumerate(
             ["Apoyos", "Levas", "Chatter Levas", "Chatter Apoyos"], 1
         ):
             title = "Dashboard " + family
             axis = 4 if n in (1, 4) else 3
             filters = [5] + ([7] if n != 1 else []) + [1, axis, 2, 8]
-            ws = f"xl/worksheets/sheet{7+n}.xml"
+            ws = f"xl/worksheets/sheet{sheet_base+n}.xml"
             pivot_path = f"xl/pivotTables/pivotTable{n}.xml"
             definition_path = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
             records = f"xl/pivotCache/pivotCacheRecords{n}.xml"
@@ -562,7 +565,7 @@ def integrate(base, filename):
                 wb.find("{*}sheets"),
                 "sheet",
                 name=title,
-                sheetId=7 + n,
+                sheetId=sheet_base + n,
                 **{RID: link(workbook, "worksheet", ws)},
             )
             add(
@@ -613,7 +616,7 @@ def integrate(base, filename):
                 add(
                     slicers, "slicerCache", **{RID: link(workbook, "slicerCache", path)}
                 )
-                write(path, slicer_cache(n, name, headers[j], books[j], selected, j))
+                write(path, slicer_cache(n, name, headers[j], books[j], selected, j, sheet_base))
                 label = {5: "Característica", 7: "Área"}.get(j, headers[j])
                 add(
                     panel,

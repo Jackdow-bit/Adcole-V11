@@ -94,9 +94,10 @@ def verify_connections(z):
     graph = next(target for kind, target in links(drawing).values() if kind == "chart")
     assert E.fromstring(z.read(graph)).find(".//{*}barChart") is not None
     assert len(z.namelist()) == len(set(z.namelist()))
+    sheet_base = len(wb.find("{*}sheets")) - 4
     for n in range(1, 5):
-        sheet = wb.find("{*}sheets")[6 + n]
-        tab = 7 + n
+        sheet = wb.find("{*}sheets")[sheet_base - 1 + n]
+        tab = sheet_base + n
         assert int(sheet.get("sheetId")) == tab
         path = f"xl/worksheets/sheet{tab}.xml"
         assert refs[sheet.get(RID)] == ("worksheet", path)
@@ -142,7 +143,10 @@ def verify(path, pieces):
 
         verify_connections(z)
         wb = xml("workbook")
-        assert len(wb.find("{*}sheets")) == 11
+        sheet_base = len(wb.find("{*}sheets")) - 4
+        assert sheet_base in (7,8)
+        if sheet_base==8:
+            assert wb.find("{*}sheets")[7].get("name") == "Daily Quality Report"
         assert len(wb.find(".//{*}slicerCaches")) == 23
         caches = {
             node.get("name"): node
@@ -208,7 +212,7 @@ def verify(path, pieces):
                 assert (
                     len(targets) == 1
                     and targets[0].get("name") == p.get("name")
-                    and targets[0].get("tabId") == str(n + 7)
+                    and targets[0].get("tabId") == str(n + sheet_base)
                 )
                 assert sc.find(".//{*}tabular").get("pivotCacheId") == cache_id
                 items = sc.find(".//{*}items")
@@ -257,7 +261,7 @@ def verify(path, pieces):
             ]
             chart = xml(f"charts/chart{n+10}")
             assert chart.findtext("{*}pivotSource/{*}name").endswith(
-                wb.find("{*}sheets")[6 + n].get("name") + "!" + p.get("name")
+                wb.find("{*}sheets")[sheet_base - 1 + n].get("name") + "!" + p.get("name")
             )
             series = chart.findall(".//{*}lineChart/{*}ser")
             assert len(series) == 3
@@ -378,3 +382,7 @@ if __name__ == "__main__":
         for arg in sys.argv[1:]:
             folder = Path(arg)
             verify(folder / "Engicom_Acumulado.xlsx", range(1, (int(folder.name) if folder.name.isdecimal() else 15) + 1))
+            from test_daily_quality_report import verify_daily_package
+            verify_daily_package(folder / "Engicom_Acumulado.xlsx")
+        from test_daily_quality_report import test_daily
+        test_daily()

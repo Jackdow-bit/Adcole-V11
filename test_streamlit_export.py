@@ -24,9 +24,9 @@ def test_streamlit_export():
         app.run()
         assert not app.exception, app.exception
         for enabled, budget, sheets, warning in [
-            (True, "1024", 11, False),
-            (True, "1", 7, True),
-            (False, "1", 7, False),
+            (True, "1024", 12, False),
+            (True, "1", 8, True),
+            (False, "1", 8, False),
         ]:
             with patch.dict(os.environ, ENGICOM_DASHBOARD_MIB=budget):
                 next(x for x in app.checkbox if "dashboards" in x.label).set_value(

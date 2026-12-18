@@ -213,7 +213,7 @@ def dashboard_budget():
     return min(limits) if limits else math.inf
 
 
-def export_excel(db,scope,*,dashboards=True,on_warning=None):
+def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,daily_cutoff=None):
     """Excel compacto: solo hojas solicitadas; mediciones escritas en streaming."""
     from openpyxl import Workbook
     out=io.BytesIO();wb=Workbook(write_only=True)
@@ -374,6 +374,11 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None):
                 point.graphicalProperties.solidFill='C0504D' if value<1.33 else '548235'
                 chart.series[0].data_points.append(point)
         ws.add_chart(chart,'O2')
+    if daily_report:
+        if scope!='Acumulado':
+            raise ValueError('Daily Quality Report requiere la vista Acumulado (las dos líneas).')
+        from daily_quality_report import add_daily_report
+        add_daily_report(wb,db,cutoff=daily_cutoff)
     wb.save(out)
     base = out.getvalue()
     if not dashboards:
@@ -384,7 +389,7 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None):
         estimate=64*1024**2 + 4*len(base) + 160*1024*len(piece_results)
         if dashboard_budget() < estimate:
             if on_warning:
-                on_warning("Memoria disponible insuficiente para los dashboards. La descarga contiene las siete hojas originales.")
+                on_warning("Memoria disponible insuficiente para los dashboards dinámicos. Se conservaron las hojas originales y el Daily Quality Report si fue solicitado.")
             return base
         from excel_dashboards import integrate
         return integrate(base, f'Engicom_{scope.replace(" ", "_")}.xlsx')
@@ -392,7 +397,7 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None):
         import logging
         logging.exception("Error al crear los dashboards de Excel")
         if on_warning:
-            on_warning("Falló la creación de los dashboards. La descarga contiene las siete hojas originales.")
+            on_warning("Falló la creación de los dashboards dinámicos. Se conservaron las hojas originales y el Daily Quality Report si fue solicitado.")
         return base
 
 def drawing_limits():
