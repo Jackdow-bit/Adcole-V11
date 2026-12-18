@@ -392,6 +392,11 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         rows[r][:] = sorted(
             rows[r], key=lambda cell: (len(cell.get("r")), cell.get("r"))
         )
+    # The native pivot occupies A54 onward; the approved executive variation
+    # table must remain visible above it, even when the original sheet hides rows.
+    for r in range(25, 34):
+        if r in rows:
+            rows[r].attrib.pop("hidden", None)
     cells[:] = [rows[k] for k in sorted(rows)]
     merges.set("count", str(len(merges)))
 
