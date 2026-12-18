@@ -56,13 +56,19 @@ def configure_ppk_chart(bars, line, values, low, high):
     y.majorUnit=next((s for s in (.25,.5,1,2,5,10,20,50,100,200,500,1000) if span/s<=8),span/6)
     y.spPr=GraphicalProperties(ln=LineProperties(solidFill='A1B4C4',w=9525))
     y.majorGridlines=ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill='DCE5EC',w=7620)))
+    # Excel may enable legend keys and other fields when their XML flags are
+    # omitted. Request only the number, not a colored square or series text.
+    labels_only=dict(showLegendKey=False,showCatName=False,showSerName=False,
+                     showPercent=False,showBubbleSize=False)
     bars.dLbls=DataLabelList(delete=False,numFmt='0.00',dLblPos='outEnd',showVal=True,
-                             showCatName=False,showSerName=False,txPr=chart_text(size=8,bold=True),
-                             dLbl=[DataLabel(idx=j,showVal=False) for j,v in enumerate(values) if v is None])
+                             **labels_only,txPr=chart_text(size=8,bold=True),
+                             dLbl=[DataLabel(idx=j,showVal=False,**labels_only) for j,v in enumerate(values) if v is None])
     # Exactly the same two native axes are used by the reference series.
     line.x_axis=x;line.y_axis=y
-    line.dLbls=DataLabelList(delete=False,showVal=False,showCatName=False,showSerName=False,
-                             dLbl=[DataLabel(idx=0,showVal=True,numFmt='0.00',dLblPos='t',txPr=chart_text(size=10,fg='B13B49',bold=True))])
+    line.dLbls=DataLabelList(delete=False,showVal=False,**labels_only,
+                             dLbl=[DataLabel(idx=len(values)-1,showVal=True,numFmt='0.00',dLblPos='t',
+                                             **labels_only,txPr=chart_text(size=10,fg='B13B49',bold=True),
+                                             spPr=GraphicalProperties(solidFill=WHITE,ln=LineProperties(noFill=True)))])
     bars.graphical_properties=GraphicalProperties(solidFill=WHITE,ln=LineProperties(solidFill='DCE5EC',w=9525))
     bars.display_blanks='gap'
     bars+=line

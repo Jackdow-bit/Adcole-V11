@@ -51,6 +51,10 @@ def verify_daily_package(source):
             assert len(labels)==len(target) and all(x.text for x in labels)
             assert bar.find('{*}dLbls/{*}showVal').get('val')=='1'
             assert line.find('{*}dLbls/{*}dLbl/{*}showVal').get('val')=='1'
+            assert int(line.find('{*}dLbls/{*}dLbl/{*}idx').get('val'))==len(target)-1
+            for labels in (bar.find('{*}dLbls'),line.find('{*}dLbls'),line.find('{*}dLbls/{*}dLbl')):
+                for flag in ('showLegendKey','showCatName','showSerName','showPercent','showBubbleSize'):
+                    assert labels.find('{*}'+flag).get('val')=='0'
             assert [x.get('val') for x in bar.findall('{*}axId')]==[x.get('val') for x in line.findall('{*}axId')]
         assert scales[0]==scales[1]
         for p in z.namelist():
