@@ -24,6 +24,7 @@ def initialize(path):
     CREATE TABLE IF NOT EXISTS measurements(piece INTEGER, filename TEXT, line TEXT, family TEXT, leva TEXT, apoyo TEXT, characteristic TEXT, measurement REAL, area TEXT, result TEXT, lsl REAL, usl REAL);
     CREATE INDEX IF NOT EXISTS ix_line_piece ON measurements(line,piece);
     CREATE INDEX IF NOT EXISTS ix_area_char ON measurements(line,area,characteristic);
+    CREATE INDEX IF NOT EXISTS ix_piece ON measurements(piece);
     CREATE INDEX IF NOT EXISTS ix_result ON measurements(line,result);
     ''')
     db.commit();return db
@@ -194,7 +195,25 @@ def data_view(db,scope,char=None,area=None,result=None,search=None,limit=5000,of
 
 def errors(db):return pd.read_sql_query('SELECT filename AS Archivo,line AS Línea,gage AS Gage,error AS Error FROM pieces WHERE error IS NOT NULL',db)
 
-def export_excel(db,scope):
+def dashboard_budget():
+    """Available bytes after the base export. Optional cap for shared servers."""
+    limits=[]
+    cap=os.getenv("ENGICOM_DASHBOARD_MIB")
+    if cap is not None:
+        limits.append(int(cap)*1024**2)
+    root=Path("/sys/fs/cgroup")
+    try:
+        maximum=int((root/"memory.max").read_text())
+        current=int((root/"memory.current").read_text())
+        # Container file cache can be reclaimed under pressure.
+        stat=dict(line.split() for line in (root/"memory.stat").read_text().splitlines())
+        limits.append(maximum-current+int(stat.get("inactive_file",0)))
+    except (ValueError,OSError):
+        pass
+    return min(limits) if limits else math.inf
+
+
+def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,daily_cutoff=None,daily_sample=False):
     """Excel compacto: solo hojas solicitadas; mediciones escritas en streaming."""
     from openpyxl import Workbook
     out=io.BytesIO();wb=Workbook(write_only=True)
@@ -255,6 +274,9 @@ def export_excel(db,scope):
     detail_headers=['Nombre del archivo','Pieza','Línea','Leva','Apoyo','Caracteristica','Medicion','Area','Resultado','Min','Max','Resultado pieza']
     def detail_sheet(name,rows):
         ws=setup(name,detail_headers,[42,13,16,12,12,34,18,24,16,18,18,20])
+        # write_only serializes each row synchronously. Reuse its formatted
+        # cells per column and style, scoped to this sheet and export.
+        templates={}
         count=1
         for r in rows:
             count+=1
@@ -265,14 +287,21 @@ def export_excel(db,scope):
             cells=[]
             for i,value in enumerate(tuple(r)+(piece_result,),1):
                 kind=status_kind(piece_result) if i in (2,12) else status_kind(r[8]) if i in (6,7,9) else base
-                cells.append(styled(ws,value,kind,'0.000000' if i in (7,10,11) else None,left=i in (1,6,8)))
+                if i==4 and isinstance(value,str) and value.isdecimal():
+                    value=int(value)
+                key=(i,kind)
+                if key not in templates:
+                    templates[key]=styled(ws,None,kind,'0.000000' if i in (7,10,11) else None,left=i in (1,6,8))
+                cell=templates[key]
+                cell.value=value
+                cells.append(cell)
             ws.append(cells)
         structured_table(ws,detail_headers,count)
     for fam in ['Apoyos','Levas','chatter Levas','Chatter apoyos']:
         detail_sheet(fam,db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
-            FROM measurements WHERE (line=? OR ?='Acumulado') AND family=? ORDER BY piece""",(scope,scope,fam)))
+            FROM measurements WHERE (line=? OR ?='Acumulado') AND family=? ORDER BY piece,rowid""",(scope,scope,fam)))
     detail_sheet('Nok',db.execute("""SELECT filename,piece,line,leva,apoyo,characteristic,measurement,area,result,lsl,usl
-            FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece""",(scope,scope)))
+            FROM measurements WHERE (line=? OR ?='Acumulado') AND family!='Chatter Journal Ford' AND result='Nok' ORDER BY piece,rowid""",(scope,scope)))
     # Exclude the REG 5 detail block only from the Excel executive summary.
     reg5_detail = summary['Metrica'].str.contains('DETALLE ESPECÍFICO REG 5', regex=False, na=False) | summary['Metrica'].str.contains('(5) 301-400 UPR', regex=False, na=False)
     frame_sheet('Resumen ejecutivo',summary.loc[~reg5_detail])
@@ -318,7 +347,58 @@ def export_excel(db,scope):
     structured_table(ws,headers,len(report)+1)
     if len(report):
         ws.conditional_formatting.add(f'L2:M{len(report)+1}',CellIsRule(operator='lessThan',formula=['1.33'],fill=PatternFill('solid',fgColor='FFF2CC')))
-    wb.save(out);out.seek(0);return out.getvalue()
+    # Native editable capability chart, one bar per existing specification group.
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.series import DataPoint
+    if len(report):
+        ws.column_dimensions['O'].width=62
+        ws.column_dimensions['P'].width=14
+        # Write-only sheet: chart source is the original table, with multi-level
+        # area/characteristic labels; do not aggregate capability indices.
+        chart=BarChart()
+        chart.type='bar'
+        chart.title='Ppk por area y caracteristica'
+        chart.style=10
+        chart.y_axis.title='Area / Caracteristica'
+        chart.x_axis.title='Ppk'
+        chart.add_data(Reference(ws,min_col=13,min_row=1,max_row=len(report)+1),titles_from_data=True)
+        chart.set_categories(Reference(ws,min_col=1,max_col=2,min_row=2,max_row=len(report)+1))
+        chart.legend=None
+        chart.width=30
+        chart.height=max(12,min(65,0.65*len(report)+5))
+        chart.y_axis.scaling.orientation='maxMin'
+        chart.series[0].graphicalProperties.solidFill='0070C0'
+        for idx,value in enumerate(report['Ppk']):
+            if pd.notna(value):
+                point=DataPoint(idx=idx)
+                point.graphicalProperties.solidFill='C0504D' if value<1.33 else '548235'
+                chart.series[0].data_points.append(point)
+        ws.add_chart(chart,'O2')
+    if daily_report:
+        if scope!='Acumulado':
+            raise ValueError('Daily Quality Report requiere la vista Acumulado (las dos líneas).')
+        from daily_quality_report import add_daily_report
+        add_daily_report(wb,db,cutoff=daily_cutoff,sample=daily_sample)
+    wb.save(out)
+    base = out.getvalue()
+    if not dashboards:
+        return base
+    try:
+        # Reserve for the output ZIP, cache dictionaries and chart XML trees.
+        # A hard container OOM cannot be caught by Python.
+        estimate=64*1024**2 + 4*len(base) + 160*1024*len(piece_results)
+        if dashboard_budget() < estimate:
+            if on_warning:
+                on_warning("Memoria disponible insuficiente para los dashboards dinámicos. Se conservaron las hojas originales y el Daily Quality Report si fue solicitado.")
+            return base
+        from excel_dashboards import integrate
+        return integrate(base, f'Engicom_{scope.replace(" ", "_")}.xlsx')
+    except Exception:
+        import logging
+        logging.exception("Error al crear los dashboards de Excel")
+        if on_warning:
+            on_warning("Falló la creación de los dashboards dinámicos. Se conservaron las hojas originales y el Daily Quality Report si fue solicitado.")
+        return base
 
 def drawing_limits():
     from engicom_core import AS,LS,CL,CA,CF

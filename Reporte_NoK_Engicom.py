@@ -42,7 +42,7 @@ def main():
         st.caption('Las nuevas cargas se agregan a la base actual; los PDF ya aceptados se omiten.')
         confirm=st.checkbox('Confirmar inicio de una base nueva')
         if st.button('🗑️ Limpiar resultados de esta sesión',disabled=not confirm):
-            for key in ('engicom_db','engicom_exports','engicom_pending'):
+            for key in ('engicom_db','engicom_exports','engicom_pending','daily_confirmed','daily_date','daily_time'):
                 st.session_state.pop(key,None)
             st.rerun()
         pending=st.session_state.get('engicom_pending',[])
@@ -50,6 +50,7 @@ def main():
         add=st.button('🚀 Agregar reportes',type='primary',width='stretch',disabled=not files)
     if add or resume:
         st.session_state.pop('engicom_exports',None)
+        st.session_state.pop('daily_confirmed',None)
         dbpath=st.session_state.get('engicom_db')
         if not dbpath or not os.path.exists(dbpath):
             folder=Path(tempfile.mkdtemp(prefix='engicom_'))
@@ -201,14 +202,37 @@ def main():
         with tabs[6]:
             st.caption('Las exportaciones se generan bajo demanda. Incluyen la línea seleccionada y la columna Línea en Excel.')
             x,y=st.columns(2)
+            dashboards=x.checkbox('Incluir dashboards dinámicos de Excel',value=True,help='Desmarca para omitir solamente los cuatro dashboards con segmentadores.')
+            daily_report=scope=='Acumulado'
+            daily_cutoff=None
+            if daily_report:
+                from datetime import datetime
+                from zoneinfo import ZoneInfo
+                st.info('Daily Quality Report se incluye automáticamente en este Excel. Para reportar 24 horas, carga únicamente los PDF del periodo en una base nueva. No se crea ninguna imagen adicional.')
+                confirmed=st.checkbox('Confirmo que toda la base cargada corresponde a las 24 horas del corte',key='daily_confirmed')
+                if confirmed:
+                    now=datetime.now(ZoneInfo('America/Monterrey'))
+                    a,b=st.columns(2)
+                    date=a.date_input('Fecha de corte',value=now.date(),key='daily_date')
+                    time=b.time_input('Hora de corte (Saltillo)',value=now.time().replace(second=0,microsecond=0),key='daily_time')
+                    daily_cutoff=datetime.combine(date,time)
+            else:
+                st.caption('Selecciona Acumulado para incluir Daily Quality Report de ambos Adcole en el Excel.')
             if x.button('Preparar Excel completo'):
                 with st.spinner('Generando Excel en modo escritura secuencial...'):
-                    st.session_state['engicom_exports']={'scope':scope,'xlsx':export_excel(db,scope)}
+                    st.session_state.pop('engicom_exports',None)
+                    warnings=[]
+                    data=export_excel(db,scope,dashboards=dashboards,on_warning=warnings.append,daily_report=daily_report,daily_cutoff=daily_cutoff)
+                    st.session_state['engicom_exports']={
+                        'scope':scope, 'dashboards':dashboards, 'daily_cutoff':daily_cutoff,
+                        'xlsx':data, 'warnings':warnings,
+                    }
             if y.button('Preparar dashboard PDF'):
                 with st.spinner('Generando PDF ejecutivo...'):
                     st.session_state['engicom_exports']={'scope':scope,'pdf':export_pdf(db,scope,topn)}
             exp=st.session_state.get('engicom_exports',{})
-            if exp.get('scope')==scope:
+            if exp.get('scope')==scope and exp.get('dashboards',dashboards)==dashboards and exp.get('daily_cutoff')==daily_cutoff:
+                for message in exp.get('warnings',[]):st.warning(message)
                 if exp.get('xlsx'):st.download_button('⬇️ Descargar Excel completo',exp['xlsx'],file_name=f'Engicom_{scope.replace(" ","_")}.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 if exp.get('pdf'):st.download_button('⬇️ Descargar dashboard PDF',exp['pdf'],file_name=f'Engicom_{scope.replace(" ","_")}.pdf',mime='application/pdf')
             err=errors(db)

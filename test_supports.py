@@ -1,0 +1,110 @@
+"""Verify native journal chart caches and independent statistical controls."""
+
+from math import isclose
+from pathlib import Path
+from zipfile import ZipFile
+from lxml import etree as E
+
+from excel_dashboards import rows
+from supports import Lot, capability, outside
+
+
+def test_limits():
+    assert capability([], 0, 1) == capability([2], 0, 1) == (None, None)
+    assert capability([1, 1], 0, 2) == (None, None)
+    assert capability([1, 2, 3], None, None) == (None, None)
+    assert capability([1, 2, 3], 0, 5) == (5 / 6, 2 / 3)
+    assert capability([1, 2, 3], None, 5) == (None, 1)
+    assert capability([1, 2, 3], 3, None) == (None, -1 / 3)
+    assert outside(-1, 0, None) and outside(2, None, 1)
+    assert not outside(None, 0, 1) and not outside(1, 0, 1)
+    lot = Lot()
+    for x, status in [(None, "Ok"), (2, "Ok"), (0, "Nok"), (1, "Nok")]:
+        lot.observe(
+            [None, 1, None, None, "Aux:G", "Diametro", x, "Apoyos", status, 0, 1, None]
+        )
+    assert (lot.n, lot.nok, len(lot.rejected), lot.out) == (3, 2, 1, 1)
+
+    lot.observe(
+        [None, 2, None, None, "Aux:G", "Diametro", None, "Apoyos", "Nok", 0, 1, None]
+    )
+    assert lot.rejected == lot.pieces == {1, 2}
+    assert (lot.n, lot.nok, lot.ranking()[0][3]) == (4, 3, 3)
+
+
+def test_sample():
+    from io import BytesIO
+    from collections import Counter
+    from openpyxl.utils import get_column_letter
+    from bench_industrial import backend, seed
+    from engicom_core import APOYO_IDS
+    from supports import histogram_data
+    db=backend.initialize(":memory:")
+    seed(db,1,15)
+    # Exercise filtered official rejections, including one within specification.
+    for family,point in (("Apoyos","Aux:G"),("Levas",5)):
+        col="apoyo" if family=="Apoyos" else "leva"
+        # Source order determines the initially selected characteristic.
+        first=db.execute("SELECT characteristic FROM measurements WHERE family=? ORDER BY piece,rowid LIMIT 1",(family,)).fetchone()[0]
+        db.execute(f"UPDATE measurements SET result='Nok' WHERE family=? AND characteristic=? AND {col}=? AND piece=2",(family,first,point))
+    db.commit()
+    warnings=[]
+    book=backend.export_excel(db,"Acumulado",on_warning=warnings.append)
+    db.close()
+    assert not warnings,warnings
+    with ZipFile(BytesIO(book)) as z:
+        def xml(name):
+            return E.fromstring(z.read("xl/"+name+".xml"))
+        assert z.testzip() is None
+        assert len(xml("workbook").find("{*}sheets"))==11
+        assert not any("/media/" in x for x in z.namelist())
+        for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):
+            sheet=xml(f"worksheets/sheet{7+n}")
+            start=46 if n==1 else 25
+            with z.open(f"xl/worksheets/sheet{n}.xml") as stream:
+                detail=list(rows(stream))[1:]
+            first=detail[0]
+            selected=[5] if n==1 else [5,7]
+            filtered=[r for r in detail if all(r[j]==first[j] for j in selected)]
+            axis=4 if n==1 else 3
+            counts=Counter(r[axis] for r in filtered if r[8]=="Nok")
+            def cell(ref):
+                return sheet.find(f'.//{{*}}c[@r="{ref}"]')
+            def number(ref):
+                return float(cell(ref).findtext("{*}v"))
+            for i,pos in enumerate(positions,2):
+                ref=f"{get_column_letter(i)}{start+2}"
+                assert number(ref)==counts[pos]
+                assert "GETPIVOTDATA" in cell(ref).findtext("{*}f")
+            assert sum(counts.values())>0
+            assert sheet.find("{*}conditionalFormatting") is not None
+            helper=xml(f"pivotTables/rejections{n}")
+            assert helper.get("cacheId")==str(n)
+            assert helper.find("{*}dataFields")[0].get("subtotal")=="count"
+            assert helper.find("{*}dataFields")[0].get("fld")=="8"
+        sheet=xml("worksheets/sheet8")
+        with z.open("xl/worksheets/sheet1.xml") as stream:
+            detail=list(rows(stream))[1:]
+        lot=Lot()
+        for record in detail: lot.observe(record)
+        ranking=lot.ranking()[:8]
+        bars=xml("charts/capability")
+        assert bars.findtext(".//{*}barChart/{*}ser/{*}val/{*}numRef/{*}f").endswith("$AD$15:$AD$22")
+        for i,row in enumerate(ranking,15):
+            val=sheet.find(f'.//{{*}}c[@r="AD{i}"]').findtext("{*}v")
+            assert isclose(float(val),row[-1])
+        assert [float(pt[0].text) for pt in bars.findall(".//{*}lineChart/{*}ser/{*}val//{*}pt")]==[1.33]*8
+        hist=xml("charts/histogram")
+        freq=[float(pt[0].text) for pt in hist.findall(".//{*}barChart/{*}ser/{*}val//{*}pt")]
+        initial=[(r[1],r[4],r[6],r[10],r[9]) for r in detail if r[5]==detail[0][5]]
+        assert sum(freq)==len(initial)
+        assert len(hist.findall(".//{*}scatterChart/{*}ser"))==2
+        assert len(xml("charts/chart11").findall(".//{*}lineChart/{*}ser"))==4
+        assert histogram_data([(1,"A",5,10,0),(2,"B",6,9,1)])[3:5]==(None,None)
+
+
+if __name__ == "__main__":
+    test_limits()
+    test_sample()
+    print("OK Apoyos: statistics, source status, profile, distribution, Ppk")
+

@@ -1,0 +1,69 @@
+# ENGICOM | GODZILLA · Revisión de Apoyos
+
+[Descargar muestra sintética](examples/Engicom_Acumulado.xlsx). Conservar el nombre y abrir **Dashboard Apoyos**. Los datos son de prueba y no acreditan capacidad de producción.
+
+## Diagnóstico inicial del PR #1
+
+La base `7a5b686` ya producía siete hojas de datos y resumen, cuatro paneles con tabla y gráfica dinámicas, cuatro cachés y 23 segmentadores (5 + 6 + 6 + 6). El orden físico estaba en el generador. Faltaban la separación visual entre rechazo y desviación, FTQ local, comparación de capacidades y puntos de alarma en el perfil. La gráfica inicial resumía por pieza y posición mediante promedio, máximo superior y mínimo inferior. La selección de características por columnas separaba las series.
+
+La vista Acumulado de Streamlit añade automáticamente Daily Quality Report y conserva 12 hojas. La muestra sin informe diario conserva 11. No se tocaron los otros tres paneles, el parser, SQLite, la reanudación de cargas, las descargas ni la recuperación del libro base ante memoria insuficiente o fallo de integración. No se encontró un flujo independiente de copia y restauración de SQLite en esta rama. Se usaron las dos referencias visuales y el XLSX versionado. No había otro prototipo XLSX disponible en los adjuntos del entorno.
+
+## Lectura del panel
+
+- Las tarjetas y la clasificación de Ppk son el corte de **Apoyos** al exportar. Para comparar una línea completa se exporta su ámbito desde Streamlit. Las cifras son celdas editables y las barras apuntan a la tabla del panel. Una nueva carga requiere regenerar el libro. Los segmentadores no recalculan el FTQ ni la capacidad del lote.
+- Cada pieza con lectura numérica o marca se cuenta una vez. Basta un resultado Nok derivado de `#` en Apoyos para contarla como NOK local. FTQ = piezas sin marca / piezas con lectura o marca. El resumen general puede incluir rechazos de otras familias. Los registros sin número ni marca se excluyen. Un # sin número conserva el rechazo y cuenta en el total oficial. Solo se usan números para el perfil, los límites y los índices. El rojo corresponde a un valor estrictamente fuera de un límite disponible. La igualdad está dentro.
+- El perfil usa la primera característica visible de Control1 y los límites locales por punto en mm. Eje de lectura por pieza, desde Aux:G, 1:A L, 1:A R, 2:C, 3:D, 4:E hasta 5:B. Las fórmulas auxiliares AA y AB generan los puntos rojos y etiquetas. Los rangos locales usan INDEX. La distribución en ocho intervalos y el desglose por apoyo siguen la misma columna de mediciones. Para consultar varias características, ver las series separadas de la gráfica dinámica inferior. Resultado filtra también la distribución y el desglose.
+- Pp y Ppk usan lecturas OK y NOK agrupadas por característica, área y par exacto de límites. Las características del catálogo de Apoyos están en mm. El origen carece de columna independiente de unidad. Runout aparece dos veces por sus límites de 0,03 y 0,05. Se mantiene la definición del backend con desviación muestral s (n−1), calculada aquí con statistics.stdev. Pp = (LSE−LIE)/(6s). Ppk es la menor distancia firmada de la media a los límites disponibles dividida entre 3s. Con un solo límite se informa únicamente Ppk. Sin límites, con n menor de dos o con s cero se muestra N/D. La comparación con 1,33 usa el valor sin redondear. Es descriptiva, sin prueba de estabilidad.
+- La vista principal muestra los ocho grupos del catálogo actual, ordenados por Ppk descendente. Si aparecen más, el resto se lista desde AD55. Los auxiliares se dimensionan para las piezas y apoyos exportados. Al agregar piezas directamente en Excel es necesario regenerar para ampliar esos rangos. La tabla dinámica presupone una lectura por pieza, apoyo y característica, con especificación única para esa clave, como en el parser actual. No usar revisiones de dibujo o unidades distintas bajo una misma clave. No se implementó un mapa de calor independiente.
+- La muestra tiene 15 piezas, 570 mediciones de apoyos, cinco piezas NOK, cinco mediciones NOK y FTQ de 66,67 %. Hay 15 diámetros fuera sin marca y cinco lecturas de Roundness con marca dentro del límite. Las cuatro familias suman 5.970 registros. No usar esta muestra para producción.
+
+## Rendimiento
+
+Una ejecución por tamaño y versión con Python 3.12, SQLite en disco y dos CPU de cuota. Se cronometró export_excel sin el diario, como en [INDUSTRIAL.md](INDUSTRIAL.md). RSS incluye la preparación. Para la base se desactivó daily_report en una copia temporal del benchmark. Las cifras históricas son de otro entorno y tuvieron competencia de CPU.
+
+| Piezas | Registros | INDUSTRIAL s / MiB | Base local s / MiB | Apoyos s / MiB | Bytes base → nuevos |
+|---:|---:|---:|---:|---:|---:|
+| 15 | 5.970 | 2,40 / 160,0 | 1,59 / 141,5 | 1,67 / 142,3 | 446.850 → 459.684 |
+| 60 | 23.880 | 8,48 / 171,4 | 5,88 / 152,8 | 6,19 / 153,0 | 1.596.814 → 1.631.468 |
+| 500 | 199.000 | 148,39 / 234,9 | 49,27 / 216,6 | 49,13 / 217,0 | 12.787.077 → 13.067.610 |
+
+En los lotes pequeños se observó un coste adicional de 0,08 y 0,31 s (aproximadamente 5 %). En 500 piezas la diferencia fue de −0,14 s y +0,4 MiB. Una ejecución no permite distinguir variación normal y regresión sostenida. No se repitieron 1.000 ni 2.500 piezas ni se midió el tiempo de recálculo de Excel.
+
+## Verificación reproducible
+
+Desde la raíz con requirements.txt instalado, en Linux.
+
+```bash
+set -e
+out=$(mktemp -d)
+python test_supports.py
+python -c 'import test_excel as t; t.test_export(); t.test_pdf()'
+python test_industrial.py
+python test_streamlit_export.py
+python bench_industrial.py 15 "$out/diario/15"
+python test_industrial.py "$out/diario/15"
+python -c 'from test_daily_quality_report import test_directional_defects; test_directional_defects()'
+for n in 15 60 500; do
+    python bench_industrial.py "$n" "$out/$n" --without-daily
+    python -c 'from test_industrial import verify; import sys; verify(sys.argv[1], range(1, int(sys.argv[2])+1))' "$out/$n/Engicom_Acumulado.xlsx" "$n"
+done
+```
+
+La excepción forced comprueba la recuperación ante error. La prueba de 11 hojas invoca verify directamente porque el comando con carpeta también exige el diario. Se comprueban los registros, conexiones, cachés, series, orden físico, marcas y cálculos iniciales. Streamlit AppTest usa la ruta de Acumulado con y sin presupuesto para dashboards. No guardar con openpyxl, que pierde extensiones.
+
+**Pendiente en Excel de escritorio.** Comprobar apertura sin reparación, los 23 controles, orden tras actualizar, tamaños y recálculo al guardar y reabrir. Seleccionar Diametro y pieza 1 para ver el rojo de Aux:G en 0,0156 frente a 0,013. Cambiar a Roundness y resultado Nok para verificar el caso inverso. Revisar ambos límites de Runout, selección múltiple, filtros sin coincidencias y restauración del lote. La inspección OOXML no ejecuta Excel.
+
+## Resultado de la revisión
+
+Pasaron los controles de 15, 60 y 500 piezas (5.970, 23.880 y 199.000 registros), con los 23 segmentadores en cada archivo. AppTest devolvió 12 hojas con presupuesto suficiente, 8 con aviso al limitar a 1 MiB y 8 sin aviso al desactivar los paneles. También pasaron las pruebas de PDF, duplicados, incremento, reporte diario y recuperación. Los XML específicos de los tres paneles restantes coincidieron con la base de 15 piezas. Tras ajustar el caso de marca sin número, se repitieron test_supports y verify sobre la muestra de 15 piezas (1,66 s, 141,6 MiB y 459.682 bytes). No se ejecutó Excel de escritorio.
+
+
+## Ajuste del reporte revisado el 18-dic-2026
+
+Se conserva la distribución aprobada: un perfil grande a la izquierda, histograma y Ppk a la derecha, y concentrado inferior. El perfil de Apoyos es una gráfica nativa de Excel alimentada por la tabla dinámica Control1 (sin segunda gráfica duplicada). Los rangos definidos locales y auxiliares de AA:AK permiten recalcular los puntos rojos al cambiar un segmentador; no se fijan colores por índice de punto en un PivotChart. Las otras tres gráficas principales siguen siendo PivotCharts. Seleccionar una sola característica para interpretar correctamente el perfil y su histograma; la advertencia identifica la selección múltiple.
+
+La gráfica Ppk apunta a AD15:AD22 (valores), AB15:AB22 (etiquetas) y AC15:AC22 (meta 1,33), todos fuera de la superficie visual. Mantiene la capacidad descriptiva del lote y límites originales. El histograma incluye los límites comunes disponibles en su dominio, con líneas verticales discontinuas; si los límites varían entre posiciones o faltan, no se dibuja una línea engañosa. Su frecuencia y estadísticas corresponden a la primera característica visible.
+
+Los concentrados de Apoyos y Levas usan exclusivamente el resultado Nok de la fuente, no una comparación con el dibujo. Se conservan cuatro cachés y 23 segmentadores; se incorporan dos tablas dinámicas auxiliares ocultas (`Rechazos1`/`Rechazos2`) con el mismo caché de cada familia y los mismos segmentadores. Por eso el número total de tablas dinámicas es seis, aunque solo hay cuatro paneles. Los conteos visibles usan GETPIVOTDATA y formato condicional; se listan siete apoyos en orden físico y 16 levas en una fila. La prevalencia se expresa como posiciones físicas afectadas / posiciones físicas totales de la familia; se identifica también el total oficial del lote (no filtrado).
+
+Validación automatizada: muestra industrial sintética de 15 piezas / 5.970 mediciones, comprobación independiente de Ppk, perfil rojo, histograma, conteo NOK positivo, generación incremental global y por línea, y lectura OOXML/openpyxl sin guardar. Pendiente la validación interactiva en Excel de escritorio: abrir sin reparación, probar cambio de característica, selección múltiple, filtro Resultado, selección de piezas, línea, posición y restauración de los filtros; verificar visualmente las líneas verticales y la recoloración de los concentrados, guardar y reabrir. No se ha ejecutado Streamlit en este entorno y las funciones de visualización Plotly no son parte de estas pruebas.
