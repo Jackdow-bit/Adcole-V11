@@ -345,9 +345,13 @@ def decorate(ws, styles, lot, data, capacity, ranking):
             f"SUMPRODUCT(--({points}=A{r}),--ISNUMBER(AA55:AA{last}))",
         )
         put(r, "F:G", out / n if n else "—", "rate", f'IFERROR(E{r}/B{r},"—")')
+    # Visible statistics below the histogram; formulas follow the displayed profile.
+    put(33, "H:I", "N", "hint", f'"N: "&COUNT({values})')
+    put(33, "J:K", "Media", "hint", f'IFERROR("Media: "&TEXT(AVERAGE({values}),"0.0000"),"Media: N/D")')
+    put(33, "L", "s", "hint", f'IFERROR("s: "&TEXT(STDEV({values}),"0.0000"),"s: N/D")')
     put(
         33,
-        "A:L",
+        "A:G",
         "ROJO    /    Fuera del límite local, con o sin #     •     Los límites discontinuos cambian por apoyo. Las vistas filtradas usan la primera característica visible.",
         "hint",
     )
