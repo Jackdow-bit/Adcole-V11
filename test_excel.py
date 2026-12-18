@@ -125,7 +125,7 @@ def test_export():
     native = backend.export_excel(db, "Acumulado")
     verify(BytesIO(base), BytesIO(native), 15)
     wb = load_workbook(BytesIO(native))
-    assert all(len(s._pivots) == len(s._charts) == 1 for s in wb.worksheets[7:])
+    assert all(len(s._pivots) == sum(c.pivotSource is not None for c in s._charts) == 1 for s in wb.worksheets[7:])
     messages = []
     with patch("excel_dashboards.integrate", side_effect=RuntimeError("forced")):
         fallback = backend.export_excel(db, "Acumulado", on_warning=messages.append)

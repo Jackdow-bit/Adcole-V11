@@ -1,5 +1,7 @@
 # Dashboards de Excel
 
+[Revisión ejecutiva de Apoyos y pruebas del PR #1](APOYOS.md)
+
 **Fase 2** — Consultar [resultados industriales y protocolo de validación](INDUSTRIAL.md) y [despliegue temporal](STREAMLIT_PR1.md). Las cifras de ocho mediciones por pieza de esta página son históricas.
 
 En Exportar, «Incluir dashboards dinámicos de Excel» activa las cuatro hojas. Si la integración lanza una excepción, se conserva el XLSX original y se muestra un aviso. Desmarcar la casilla permite obtenerlo también si el problema aparece solo al abrir Excel.

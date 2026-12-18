@@ -90,7 +90,7 @@ def seed(db, start, end):
             )
 
 
-def run(n, folder):
+def run(n, folder, daily=True):
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         db = backend.initialize(str(Path(temp) / "industrial.db"))
@@ -98,7 +98,7 @@ def run(n, folder):
         t = time.perf_counter()
         errors = []
         # Actions publishes a synthetic workbook for review, never a dated daily cut.
-        data = backend.export_excel(db, "Acumulado", on_warning=errors.append, daily_report=True, daily_sample=True)
+        data = backend.export_excel(db, "Acumulado", on_warning=errors.append, daily_report=daily, daily_sample=daily)
         elapsed = time.perf_counter() - t
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
         db.close()
@@ -122,5 +122,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("size", type=int)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--without-daily", action="store_true", help="Benchmark the 11-sheet export from INDUSTRIAL.md")
     args = parser.parse_args()
-    run(args.size, args.folder)
+    run(args.size, args.folder, daily=not args.without_daily)

@@ -69,7 +69,7 @@ def point_order(value):
     return (2, str(value))
 
 
-def record_cache(src, out, path, table, axis, filters, expected):
+def record_cache(src, out, path, table, axis, filters, expected, lot=None):
     # Only categorical fields need dictionaries. Stream numeric values and filenames.
     books = {i: {} for i in filters}
     if axis == 4:
@@ -88,6 +88,8 @@ def record_cache(src, out, path, table, axis, filters, expected):
         headers = next(it)
         dest.write(f'<pivotCacheRecords xmlns="{S}" count="{expected}">'.encode())
         for record in it:
+            if lot is not None:
+                lot.observe(record)
             count += 1
             line = ["<r>"]
             for j, v in enumerate(record):
@@ -182,6 +184,10 @@ def definition(n, source, headers, books, count, blanks, numeric):
     return d
 
 
+def first_row(n):
+    return 55 if n == 1 else 35
+
+
 def pivot(n, axis, headers, books, selected, data, fmt_id):
     p = root("pivotTableDefinition")
     p.attrib.update(
@@ -205,7 +211,7 @@ def pivot(n, axis, headers, books, selected, data, fmt_id):
     add(
         p,
         "location",
-        ref=f"A{33-len(selected)}:E{34+max(1,len(data))}",
+        ref=f"A{first_row(n)-2-len(selected)}:E{first_row(n)-1+max(1,len(data))}",
         firstHeaderRow=1,
         firstDataRow=2 + len(selected),
         firstDataCol=2,
@@ -313,7 +319,7 @@ def chart(title, n, data, filename):
                 else r[idx]
             )
 
-    end = 34 + max(1, len(data))
+    end = first_row(n) - 1 + max(1, len(data))
     for i, (_, label, _, color) in enumerate(MEASURES):
         fmt = add(formats, "pivotFmt")
         add(fmt, "idx", val=i)
@@ -324,14 +330,14 @@ def chart(title, n, data, filename):
         add(add(ser, "tx"), "v").text = label
         style(ser, color, i == 0)
         cats = add(add(ser, "cat"), "multiLvlStrRef")
-        add(cats, "f").text = f"'{title}'!$A$35:$B${end}"
+        add(cats, "f").text = f"'{title}'!$A${first_row(n)}:$B${end}"
         cache = add(cats, "multiLvlStrCache")
         add(cache, "ptCount", val=len(data))
         for j in (1, 0):
             points(add(cache, "lvl"), j)
         vals = add(add(ser, "val"), "numRef")
         col = "CDE"[i]
-        add(vals, "f").text = f"'{title}'!${col}$35:${col}${end}"
+        add(vals, "f").text = f"'{title}'!${col}${first_row(n)}:${col}${end}"
         cache = add(vals, "numCache")
         add(cache, "formatCode").text = "General"
         add(cache, "ptCount", val=len(data))
@@ -373,7 +379,7 @@ def chart(title, n, data, filename):
     return space
 
 
-def sheet(title, axis, data, selected, detail_style):
+def sheet(title, axis, data, selected, detail_style, n):
     ws = root("worksheet")
     add(add(ws, "sheetPr"), "tabColor", rgb="FF17365D")
     add(
@@ -412,11 +418,11 @@ def sheet(title, axis, data, selected, detail_style):
             )
         ],
     )
-    for r, (j, value) in enumerate(selected.items(), 33 - len(selected)):
+    for r, (j, value) in enumerate(selected.items(), first_row(n) - 2 - len(selected)):
         row(r, [None, None, "Característica" if j == 5 else "Área", value])
-    row(33, [None, None, "Valores"])
-    row(34, ["Pieza", axis] + [m[1] for m in MEASURES], True)
-    for i, record in enumerate(data, 35):
+    row(first_row(n)-2, [None, None, "Valores"])
+    row(first_row(n)-1, ["Pieza", axis] + [m[1] for m in MEASURES], True)
+    for i, record in enumerate(data, first_row(n)):
         row(i, record)
     add(add(ws, "mergeCells", count=1), "mergeCell", ref="A1:L1")
     add(ws, "drawing", **{RID: "rId2"})
@@ -451,6 +457,8 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
 
 
 def integrate(base, filename):
+    from supports import Lot, decorate, profile, ranking_chart
+
     result = BytesIO()
     with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
         parts = {
@@ -583,6 +591,7 @@ def integrate(base, filename):
             table = E.fromstring(src.read(f"xl/tables/table{n}.xml"))
             source = table.get("displayName")
             expected = int(table.get("ref").split(":L")[1]) - 1
+            lot = Lot() if n == 1 else None
             headers, books, selected, count, data, blanks, numeric = record_cache(
                 src,
                 out,
@@ -591,20 +600,50 @@ def integrate(base, filename):
                 axis,
                 filters,
                 expected,
+                lot,
             )
             write(
                 definition_path,
                 definition(n, source, headers, books, count, blanks, numeric),
             )
             write(pivot_path, pivot(n, axis, headers, books, selected, data, fmt_id))
-            write(ws, sheet(title, headers[axis], data, selected, detail_style))
-            write(graph, chart(title, n, data, filename))
+            page = sheet(title, headers[axis], data, selected, detail_style, n)
             draw = E.parse(
                 str(Path(__file__).with_name("dashboard_drawing.xml"))
             ).getroot()
             template = draw[0]
             draw.remove(template)
-            anchor(draw[0], 0, 11, 12, 17)
+            if n == 1:
+                capacity = max(1, len(books[1]) * len(books[axis]))
+                ranking = lot.ranking()
+                decorate(page, styles, lot, data, capacity, ranking)
+                del lot
+                write(ws, page)
+                del page
+                path = "xl/charts/profile.xml"
+                content(path, "drawingml.chart")
+                extra = deepcopy(draw[0])
+                props = extra.find(".//{*}cNvPr")
+                props.attrib.update({"id": "4", "name": "Perfil dimensional"})
+                extra.find(".//{*}chart").set(RID, link(drawing, "chart", path))
+                write(path, profile(wb.find("{*}definedNames"), data, capacity, sheet_base))
+                anchor(extra, 0, 13, 7, 11)
+                anchor(draw[0], 0, 34, 7, 16)
+                bars = deepcopy(draw[0])
+                props = bars.find(".//{*}cNvPr")
+                props.attrib.update({"id": "5", "name": "Ppk del lote"})
+                path = "xl/charts/capability.xml"
+                content(path, "drawingml.chart")
+                bars.find(".//{*}chart").set(RID, link(drawing, "chart", path))
+                write(path, ranking_chart(ranking[:8]))
+                anchor(bars, 7, 34, 5, 16)
+                draw.append(bars)
+                draw.append(extra)
+            else:
+                anchor(draw[0], 0, 11, 12, 17)
+                write(ws, page)
+                del page
+            write(graph, chart(title, n, data, filename))
             panel = root("slicers", X)
             for k, j in enumerate(filters):
                 serial += 1
@@ -625,11 +664,11 @@ def integrate(base, filename):
                     cache=name,
                     caption=label,
                     rowHeight=215900,
-                    style="SlicerStyleLight1",
+                    style="SlicerStyleDark2" if n == 1 else "SlicerStyleLight1",
                 )
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
-                anchor(shape, x, 3, 4 if n == 1 and k == 0 else 2, 7)
+                anchor(shape, x, 5 if n == 1 else 3, 4 if n == 1 and k == 0 else 2, 7)
                 props = shape.find(".//{*}cNvPr")
                 props.set("id", str(10 + k))
                 props.set("name", control)

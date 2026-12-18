@@ -110,7 +110,11 @@ def verify_connections(z):
             ("drawing", drawing),
             ("slicer", f"xl/slicers/slicer{n}.xml"),
         }
-        assert list(links(drawing).values()) == [("chart", f"xl/charts/chart{n+10}.xml")]
+        graphs = [("chart", f"xl/charts/chart{n+10}.xml")]
+        if n == 1:
+            graphs.append(("chart", "xl/charts/profile.xml"))
+            graphs.append(("chart", "xl/charts/capability.xml"))
+        assert list(links(drawing).values()) == graphs
         definition = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
         ref = wb.find(f".//{{*}}pivotCache[@cacheId='{n}']")
         assert refs[ref.get(RID)] == ("pivotCacheDefinition", definition)
