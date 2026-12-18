@@ -620,14 +620,6 @@ def integrate(base, filename):
                 del lot
                 write(ws, page)
                 del page
-                path = "xl/charts/profile.xml"
-                content(path, "drawingml.chart")
-                extra = deepcopy(draw[0])
-                props = extra.find(".//{*}cNvPr")
-                props.attrib.update({"id": "4", "name": "Perfil dimensional"})
-                extra.find(".//{*}chart").set(RID, link(drawing, "chart", path))
-                write(path, profile(wb.find("{*}definedNames"), data, capacity, sheet_base))
-                anchor(extra, 0, 13, 7, 11)
                 anchor(draw[0], 0, 34, 7, 16)
                 bars = deepcopy(draw[0])
                 props = bars.find(".//{*}cNvPr")
@@ -647,7 +639,6 @@ def integrate(base, filename):
                 anchor(hist, 7, 24, 5, 8)
                 draw.append(hist)
                 draw.append(bars)
-                draw.append(extra)
             else:
                 anchor(draw[0], 0, 11, 12, 17)
                 write(ws, page)
