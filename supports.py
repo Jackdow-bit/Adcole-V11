@@ -348,9 +348,9 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         )
         put(r, "F:G", out / n if n else "—", "rate", f'IFERROR(E{r}/B{r},"—")')
     # Visible statistics below the histogram; formulas follow the displayed profile.
-    put(33, "H:I", "N", "hint", f'"N: "&COUNT({values})')
-    put(33, "J:K", "Media", "hint", f'IFERROR("Media: "&TEXT(AVERAGE({values}),"0.0000"),"Media: N/D")')
-    put(33, "L", "s", "hint", f'IFERROR("s: "&TEXT(STDEV({values}),"0.0000"),"s: N/D")')
+    put(33, "H:I", f"N: {len(nums)}", "hint", f'"N: "&COUNT({values})')
+    put(33, "J:K", f"Media: {mean(nums):.4f}" if nums else "Media: N/D", "hint", f'IFERROR("Media: "&TEXT(AVERAGE({values}),"0.0000"),"Media: N/D")')
+    put(33, "L", f"s: {stdev(nums):.4f}" if len(nums) > 1 else "s: N/D", "hint", f'IFERROR("s: "&TEXT(STDEV({values}),"0.0000"),"s: N/D")')
     put(
         33,
         "A:G",
@@ -397,6 +397,9 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     for r in range(25, 34):
         if r in rows:
             rows[r].attrib.pop("hidden", None)
+    # SpreadsheetML cells must be serialized in ascending column order.
+    for node in rows.values():
+        node[:] = sorted(node, key=lambda cell: (len(cell.get("r")), cell.get("r")))
     cells[:] = [rows[k] for k in sorted(rows)]
     merges.set("count", str(len(merges)))
 
