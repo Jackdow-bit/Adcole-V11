@@ -55,3 +55,13 @@ Commit e3dcb583c1a672db07805c4fc25746ce7af9bf86, run 50908804786, job 1571478572
 
 ## IA-LA-015 | 2026-12-21 | Excel Expert V1 fase integridad
 Inspeccionados siete workflows y manuales ENG. Fallback run 50909330325 success. Auditor excel_expert.py commit aa96035593b68c694b2511c74abd9e04a33001ff, contrato afb6ab2fb964817908de1531a558fdc6628c8c16, workflow 1b540ea1d71eebe8e958b8e76f6acc1834f02355. Run 50915060088 job 157169276926 success: pruebas ZIP/XML sintéticas de cambios permitidos, rechazo de cambios protegidos, lista vacía y checkpoint. No es validación Excel nativa. Inspección local de dos versiones autorizadas: 114 partes cada una, 112 iguales; cambios en chart3 y sheet8. No se publicaron archivos ni datos industriales. No se invocaron proveedores externos en este módulo; costo adicional de IA cero. Pendientes: generación/auditoría por proveedores, edición y validación visual/funcional, referencia visual aprobada, autorización universal y persistencia duradera. No declarar módulo completo ni Excel corregido.
+
+## IA-LA-016 | Protocolo transversal de comandos Multi-IA
+Comandos autorizados por el usuario para continuidad entre chats:
+- Conéctate a MultiIA / Activa MultiIA / MultiIA: verificar acceso real a GitHub, leer IA-KB-001 y manual específico, identificar proyecto, recuperar contexto y checkpoints disponibles, inventariar herramientas autorizadas.
+- MultiIA Ejecuta: coordinar y ejecutar tarea autorizada con criterios de aceptación y evidencia.
+- MultiIA Estado: consultar avances reales, ejecuciones, bloqueos y pendientes.
+- MultiIA LA: registrar lecciones verificadas preservando historial y verificar lectura posterior.
+- MultiIA Recupera: recuperar último checkpoint disponible y continuar sin repetir trabajo aprobado.
+- MultiIA Audita: revisión independiente de resultados, seguridad, costos e integridad.
+Aplicar restricciones vigentes: cero MXN adicional, máximo tres intentos, no main ni producción, no datos privados en repositorio público ni proveedores sin autorización, no inventar resultados. Los comandos son convenciones de lenguaje, no permisos técnicos ni conector instalado. Requieren instrucciones disponibles y acceso autorizado a GitHub en el chat invocante. Si falta acceso, informar bloqueo. Persistencia entre sesiones limitada a registros efectivamente guardados. El usuario debe configurar sus instrucciones personalizadas; no afirmar modificación de ajustes de cuenta.
