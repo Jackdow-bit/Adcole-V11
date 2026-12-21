@@ -8,3 +8,9 @@ Recuperadas del historial, pendientes de contrastar con implementación.
 
 ## Aclaración 2026-12-21
 Separar dos métricas: NOK oficial por # y fuera de especificación calculado por límites del dibujo. Un punto rojo puede no tener #; no convertirlo automáticamente en rechazo oficial ni alterar FTQ. Mostrar ambos conteos con denominadores explícitos. Validar filtros contra cálculo independiente y mantener Ppk por línea.
+
+## Auditoría y decisión | 2026-12-21 | 9c0fb24
+
+Usuario confirma unilateral superior para Roundness, Concentricity, Runout, Parallelism y Cylindricity en esta plantilla. El cero del detalle en esas características corresponde al piso físico. Pp bilateral no aplica, Ppk usa Ppu. No generalizar a otros catálogos. Mantener límites firmados para Diametro y Taper. Usar n−1 y no estimar índices con n menor de dos o s cero. Se reprodujeron independientemente los 76 grupos de la muestra sintética, incluidos dos constantes no evaluables. La lectura bilateral alternativa discrepa en Ppk en 26 grupos y en Pp en 52. Valores parecidos cerca de 0,59 son compatibles con la onda sintética escalada a cada tolerancia. No constituyen evidencia de capacidad industrial, normalidad o estabilidad. Faltan los PDF originales y nominales de ingeniería.
+
+Ppk inferior = mínimo descriptivo por característica entre apoyos evaluables de una sola línea, dos decimales de presentación. Clasificación sin redondear, cuatro rangos aprobados sin naranja. El filtro de resultado no interviene. Umbral de 50 % para un máximo único de participación es operativo. Comparar exposición antes de inferir concentración. El módulo de salud sigue como propuesta. Conservar la prioridad de las anomalías observadas y no convertir 30 observaciones en certificación de suficiencia.

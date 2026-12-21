@@ -17,3 +17,9 @@ Commit 5f2564b reportado el 18/12; 1866c26 reportado el 21/12, PR #1 abierto seg
 
 ## TEC-006 | Corrección visual de segmentadores
 Módulo tools/fix_slicer_styles.py, rama feature/excel-native-pivot-dashboards, commit 35b8faa. Piloto con ocho estados explícitos y estilo EngicomGodzillaNavy. Fotografía del usuario confirma contraste visual seleccionado/no seleccionado; usuario congela diseño. Barra de desplazamiento nativa no configurable mediante estilo de segmentador. No se certifica recálculo ni apertura sin reparación por esta fotografía.
+
+## TEC-007 | 2026-12-21 | Paquete aprobado y pruebas de compatibilidad
+
+Piloto 9c0fb24. La base aprobada ya contenía anclajes cuyo mc:Fallback vacío no aportaba el objeto requerido antes de clientData en lectores que no seleccionan a14. El SDK 2.20.0 reportó 23 incidencias en Office2019 y cero en Office2010. Tras completar únicamente esa rama con una forma oculta inerte, ambos perfiles dan cero. Se verificó igualdad de cada dibujo fuera de esa alternativa. No se ha demostrado que fuera la causa única del aviso histórico de Android.
+
+Se editaron sheet8, chart2 a chart4 y estilos por adición. Se invalidó calcChain y se pidió recálculo completo. Se comprobaron 90 relaciones, 23 controles, las seis tablas dinámicas, cuatro cachés y ocho gráficas. BA55 contiene un error previo en Rechazos1. El concentrado evita convertirlo en ceros mediante cruce de las claves visibles de Control1 con el estado de origen. Verificar BB51 y BA55 al cambiar filtros en Excel. Los 15 casos del laboratorio sobre salidas de tabla simuladas no certifican interacción. El generador privado no es la ruta de descarga Streamlit.
