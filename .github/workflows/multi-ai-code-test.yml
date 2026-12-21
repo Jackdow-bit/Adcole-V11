@@ -1,0 +1,37 @@
+name: Multi AI - Python generation test 002
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['.github/workflows/multi-ai-code-test.yml']
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Generate synthetic statistical function
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,time
+          prompt = """Return only Python source, no markdown. Define metrics(values, lsl, usl) returning a dict with ftq, pp, ppk. Ignore None and nonfinite values; FTQ is fraction within inclusive limits, sample standard deviation ddof=1 for Pp and Ppk. Return None for undefined metrics (empty data, fewer than two valid observations or zero deviation as appropriate). Reject invalid limits. Use only math and statistics standard libraries. No file, network, subprocess or environment access. Synthetic exercise only."""
+          payload={"model":"openrouter/free","messages":[{"role":"user","content":prompt}],"max_tokens":2500}
+          req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"})
+          start=time.monotonic()
+          with urllib.request.urlopen(req,timeout=90) as response:
+              data=json.load(response)
+          usage=data.get("usage",{})
+          print("Model:",data.get("model"))
+          print("Usage:",json.dumps(usage))
+          print("Seconds:",round(time.monotonic()-start,3))
+          if usage.get("cost") != 0:
+              raise SystemExit("Zero cost not confirmed")
+          choice=data["choices"][0]
+          code=choice["message"].get("content") or ""
+          if not code.strip() or choice.get("finish_reason")=="length":
+              raise SystemExit("Missing or truncated code")
+          print("Generated source (JSON escaped):",json.dumps(code))
+          print("Generation PASS; execution and correctness not yet validated")
+          PY
