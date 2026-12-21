@@ -117,3 +117,13 @@ celdas debajo del encabezado y no se mueven los segmentadores ni las gráficas.
 El jpg va incluido en el repositorio; no se requiere generar imágenes en
 cada exportación. Validar en Excel de escritorio la superposición y el
 escalado del cuadro de fecha. El resto de las hojas no cambia.
+
+### Refinamiento del encabezado gráfico
+Tras la revisión visual en Excel, se elimina la leyenda «01 / APOYOS · mm»
+del encabezado y de sus celdas subyacentes. Se incorpora una ilustración
+de árbol de levas en perspectiva de tres cuartos y se refina la iluminación
+y el degradado de la línea diagonal. Los tres textos secundarios usan Arial
+11 pt normal y color azul grisáceo C6D7E6; la fecha se alinea con el reporte
+Adcole y sigue siendo un cuadro nativo, actualizado en cada exportación.
+Se conserva el tamaño A1:X2. En el archivo sintético, las filas 3 en adelante,
+todas las gráficas y los 23 segmentadores son idénticos a la revisión anterior.

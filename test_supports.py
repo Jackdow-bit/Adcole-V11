@@ -124,6 +124,10 @@ def test_sample():
                 assert anchor.find(".//{*}cNvSpPr").get("txBox")=="1"
                 timestamp=anchor.findtext(".//{*}txBody/{*}p/{*}r/{*}t")
                 assert timestamp in "".join(sheet.find('.//{*}c[@r="A2"]').itertext())
+                pr=anchor.find(".//{*}txBody/{*}p/{*}r/{*}rPr")
+                assert (pr.get("sz"),pr.get("b"))==("1100","0")
+                assert pr.find(".//{*}srgbClr").get("val")=="C6D7E6"
+                assert pr.find("{*}latin").get("typeface")=="Arial"
                 native_header.append("date")
                 continue
             for a,b,c,d in rects:
@@ -135,6 +139,7 @@ def test_sample():
         label="".join(header.itertext())
         assert "ANÁLISIS DIMENSIONAL" in label and "REPORTE ADCOLE · GENERADO" in label
         assert "INTELIGENCIA DIMENSIONAL" not in label
+        assert "01 / APOYOS" not in "".join(sheet.find('.//{*}row[@r="1"]').itertext())
 
         assert len(hist.findall(".//{*}scatterChart/{*}ser"))==2
         assert len(xml("charts/chart11").findall(".//{*}lineChart/{*}ser"))==4

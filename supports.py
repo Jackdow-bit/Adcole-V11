@@ -266,20 +266,16 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     put(1, "A:H", "ENGICOM | GODZILLA", "title")
     rich_header(2,"A:H",[
         ("ANÁLISIS DIMENSIONAL",12,"DBA65C",True,False),
-        ("\nREPORTE ADCOLE · GENERADO "+generated,9,"C9D9E6",False,False)
+        ("\nREPORTE ADCOLE · GENERADO "+generated,11,"C6D7E6",False,False)
     ],"brand")
     rich_header(1,"K:Q",[
-        ("CONTROL DIMENSIONAL DE ÁRBOL DE LEVAS",12,"B5C8D7",True,True)
+        ("CONTROL DIMENSIONAL DE ÁRBOL DE LEVAS",11,"C6D7E6",False,False)
     ],"title")
-    rich_header(2,"K:Q",[
-        ("CONTROL DE CALIDAD  /  LOTE EXPORTADO",10,"8CA9BC",False,False)
-    ],"brand")
-    rich_header(1,"R:X",[
-        ("01 / APOYOS · mm",19,"F5F8FC",True,False)
-    ],"title")
-    rich_header(2,"R:X",[
-        ("INSPECCIÓN ADCOLE",10,"D8B36A",True,False)
-    ],"brand")
+    # The banner is shared branding; do not show or retain the former
+    # numbered dashboard label underneath the artwork.
+    put(2, "K:Q", "", "brand")
+    put(1, "R:X", "", "title")
+    put(2, "R:X", "", "brand")
 
     size, bad = len(lot.pieces), len(lot.rejected)
     for cols, label, value, style in [
@@ -770,13 +766,13 @@ def header_image(draw, rid, generated):
     add(anchor, "clientData")
 
     # Native text shape is later in z-order and only occupies the reserved date slot.
-    anchor = anchored(((4, 0, 1, 218000), (7, 250000, 2, 0)))
+    anchor = anchored(((4, 0, 1, 111800), (7, 250000, 2, 0)))
     shape = add(anchor, "sp")
     nv = add(shape, "nvSpPr")
     add(nv, "cNvPr", id=31, name="Fecha de generación del reporte")
     add(nv, "cNvSpPr", txBox=1)
     props = add(shape, "spPr")
-    rect(props, 2078800, 188800)
+    rect(props, 2078800, 320000)
     add(props, "noFill", A)
     add(add(props, "ln", A), "noFill")
     body = add(shape, "txBody")
@@ -785,8 +781,8 @@ def header_image(draw, rid, generated):
     para = add(body, "p", A)
     add(para, "pPr", algn="l")
     run = add(para, "r")
-    pr = add(run, "rPr", lang="es-MX", sz=1050, b=1)
-    add(add(pr, "solidFill"), "srgbClr", val="DDEAF4")
+    pr = add(run, "rPr", lang="es-MX", sz=1100, b=0)
+    add(add(pr, "solidFill"), "srgbClr", val="C6D7E6")
     add(pr, "latin", typeface="Arial")
     add(run, "t").text = generated
     add(para, "endParaRPr", lang="es-MX")
