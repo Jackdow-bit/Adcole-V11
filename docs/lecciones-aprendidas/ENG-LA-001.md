@@ -7,3 +7,15 @@ Fuente: resumen de chats Análisis 1, Reporte diario y Programa en Colab. Eviden
 - Eliminar gráfica sin utilidad, ampliar gráfica seleccionada, sustituir tabla por histograma y agregar concentrados por apoyo y leva. Referencias exactas pendientes de recuperar.
 - Mantener Excel nativo; no sustituir gráficas por imágenes.
 Siguiente acción: auditar último archivo real y registrar pruebas de escritorio. No borrar entradas previas; añadir correcciones fechadas.
+
+## Recuperación ampliada | 2026-12-21
+Fuente: recuperación parcial de Análisis 1 y chats relacionados; reportes históricos, no pruebas nuevas.
+- LA-0002: título integrado, iluminación fotográfica, congelado por usuario.
+- LA-0003: segmentadores filtran pero selección no visible; no aprobar hasta comprobar estados.
+- LA-0004: cambio de azul no reflejado; verificar estilo efectivo en Excel escritorio.
+- LA-0005: preservar gráficas aprobadas; quitar duplicada, ampliar perfil, sustituir tabla por histograma, concentrados por apoyo y leva.
+- LA-0006: Excel solicitó reparación tras exportación reportada el 18/12; bloquear liberación y revisar relaciones OOXML. Causa y solución definitiva no recuperadas.
+- LA-0007: verificar rama, SHA, versión Streamlit y salida antes de cambiar código.
+- LA-0008: se reportó que segmentadores no recalculaban FTQ/Ppk; conexión de filtros no prueba recálculo. Pendiente.
+- LA-0009: separar NOK oficial # de fuera de especificación por límites, incluso sin #.
+- LA-0010: registrar identidad exacta desde archivo aprobado; no inventar HEX ni fuentes.
