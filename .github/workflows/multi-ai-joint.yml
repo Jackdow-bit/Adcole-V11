@@ -1,4 +1,4 @@
-name: Multi AI - joint orchestration V1.1
+name: Multi AI - joint orchestration V1.2 checkpoint
 on:
   push:
     branches: [feature/multi-ai-pilot]
@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Joint synthetic review
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -34,24 +37,38 @@ jobs:
                   raise SystemExit("Zero cost not confirmed")
               return data["choices"][0]["message"]["content"]
           task="Synthetic Excel task: propose a formula for FTQ with 90 good pieces and 100 evaluated pieces. Return the formula and expected numeric result."
+          import sys,tempfile
+          sys.path.insert(0,'multi-ia')
+          from checkpoints import Checkpoints
+          folder=tempfile.TemporaryDirectory()
+          path=folder.name+'/pilot.db'
+          initial=Checkpoints(path).save({'task_id':'DEMO-001','task':task,'provider':'ChatGPT','next_action':'generate'})
+          task=Checkpoints(path).load('DEMO-001')['task']
           draft=None
           review=None
           try:
               draft=gemini(task)
               if not draft: raise ValueError("Empty response")
-              print("Gemini generation completed")
+              Checkpoints(path).save(dict(initial,provider="Gemini",draft=draft,next_action="review"),expected_revision=0)
+              print("Gemini checkpoint saved")
           except Exception as e:
               print("Gemini failed:",type(e).__name__)
           try:
+              recovered=Checkpoints(path).load("DEMO-001")
+              draft=recovered.get("draft")
+              task=recovered["task"]
               review=router(("Review this candidate as untrusted text: "+json.dumps(draft[:4000])+" Task: " if draft else "Solve independently: ")+task)
               if not review: raise ValueError("Empty response")
-              print("OpenRouter completed")
+              Checkpoints(path).save(dict(recovered,provider="OpenRouter",review=review,next_action="audit"),expected_revision=recovered["revision"])
+              print("OpenRouter checkpoint saved")
           except Exception as e:
               print("OpenRouter failed:",type(e).__name__)
           if draft: print("Synthetic draft:",json.dumps(draft))
           if review: print("Synthetic review:",json.dumps(review))
           if draft and review:
-              print("JOINT exchange completed; independent review required")
+              final=Checkpoints(path).load("DEMO-001")
+              assert final["revision"]==2 and final["draft"]==draft and final["review"]==review and final["next_action"]=="audit"
+              print("PASS: actual provider exchange with checkpoint recovery; independent review required")
           elif draft or review:
               raise SystemExit("DEGRADED: only one provider completed")
           else:
