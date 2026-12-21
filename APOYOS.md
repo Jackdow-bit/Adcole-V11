@@ -136,3 +136,12 @@ generan ni alteran los detalles dimensionales de la pieza fotografiada.
 El repositorio contiene exclusivamente el banner final; no la fotografía
 original del área de producción. Se preserva la tipografía y el cuadro nativo
 de la fecha, así como todas las celdas de análisis y dibujos posteriores.
+
+### Revisión de integración de estudio
+La prueba de la fotografía original en Excel reveló una resolución y
+una integración visual insuficientes. Se sustituye exclusivamente la imagen
+de encabezado por una ilustración de estudio inspirada en el camshaft de
+referencia, con iluminación lateral, reflejos y sombras sobre un fondo
+navy continuo. El fundido se aplica a la escena completa, no a una silueta
+recortada. No es una reproducción dimensional certificada de la pieza.
+La estructura A1:X2, la fecha nativa y las métricas no se modifican.

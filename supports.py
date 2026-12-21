@@ -755,7 +755,7 @@ def header_image(draw, rid, generated):
     pic = add(anchor, "pic")
     nv = add(pic, "nvPicPr")
     add(nv, "cNvPr", id=30, name="Encabezado ejecutivo ENGICOM",
-        descr="Análisis dimensional Godzilla. Fotografía original de árbol de levas integrada al fondo.")
+        descr="Análisis dimensional Godzilla. Árbol de levas ilustrado a partir de la fotografía de referencia en una escena de estudio.")
     add(add(nv, "cNvPicPr"), "picLocks", A, noChangeAspect=1)
     fill = add(pic, "blipFill")
     add(fill, "blip", A).set("{" + R + "}embed", rid)
