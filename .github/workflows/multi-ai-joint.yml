@@ -1,0 +1,42 @@
+name: Multi AI - joint orchestration V1
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['.github/workflows/multi-ai-joint.yml']
+permissions:
+  contents: read
+jobs:
+  joint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Joint synthetic review
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          def request(url,headers,payload):
+              req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers=headers)
+              with urllib.request.urlopen(req,timeout=90) as r:
+                  return json.load(r)
+          def gemini(task):
+              data=request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"},{"contents":[{"parts":[{"text":task}]}]})
+              return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+          def router(task):
+              data=request("https://openrouter.ai/api/v1/chat/completions",{"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"},{"model":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","messages":[{"role":"user","content":task}],"max_tokens":4096})
+              if data.get("usage",{}).get("cost")!=0:
+                  raise SystemExit("Zero cost not confirmed")
+              return data["choices"][0]["message"]["content"]
+          task="Synthetic Excel task: propose a formula for FTQ with 90 good pieces and 100 evaluated pieces. Return the formula and expected numeric result."
+          draft=gemini(task)
+          if not draft: raise SystemExit("Empty Gemini response")
+          print("Gemini generation completed")
+          review=router("Independently review this synthetic Excel task and candidate. Return the corrected formula and expected numeric result. Task: "+task+" Candidate: "+draft[:4000])
+          if not review: raise SystemExit("Empty OpenRouter response")
+          print("OpenRouter review completed")
+          print("Synthetic draft:",json.dumps(draft))
+          print("Synthetic review:",json.dumps(review))
+          print("Joint exchange completed; human review required")
+          PY
