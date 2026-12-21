@@ -12,3 +12,7 @@ Al iniciar nuevo chat: leer ENG-KB-001, este estado y módulos relevantes; infor
 
 ## Actualización 2026-12-21 | Segmentadores congelados
 Título y apariencia de segmentadores aprobados. Pendiente replicar estilo a restantes 18 segmentadores e integrar exportación Streamlit, verificar apertura sin reparación y recálculo FTQ/Ppk. No rediseñar componentes congelados.
+
+
+## Actualización | Barra KPI
+Pilotos visuales V1 y V2 no aprobados por falta de fidelidad de líneas divisorias. Siguiente paso: V3 fiel a referencia y propuesta, sin tocar título ni segmentadores congelados. Integración y recálculo dinámico pendientes.
