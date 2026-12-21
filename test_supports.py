@@ -107,15 +107,26 @@ def test_sample():
         # Native drawings must fit the executive canvas and never overlap.
         drawing=xml("drawings/drawing11")
         rects=[]
+        native_header=[]
         for anchor in drawing:
             start,end=anchor[0],anchor[1]
             x,y=int(start[0].text),int(start[2].text)
             x2,y2=int(end[0].text),int(end[2].text)
             assert 0<=x<x2<=24 and 0<=y<y2<=50
+            if anchor.find("{*}sp") is not None:
+                assert (x,y,x2,y2)==(8,0,10,2)
+                native_header.append(anchor.find(".//{*}cNvPr").get("name"))
+                assert anchor.find(".//{*}custGeom") is not None
+                continue
             for a,b,c,d in rects:
                 assert x2<=a or c<=x or y2<=b or d<=y
             rects.append((x,y,x2,y2))
         assert len(rects)==9 # 5 slicers + 4 editable charts
+        assert len(native_header)==3
+        header=sheet.find('.//{*}c[@r="A2"]')
+        label="".join(header.itertext())
+        assert "ANÁLISIS DIMENSIONAL" in label and "REPORTE ADCOLE · GENERADO" in label
+        assert "INTELIGENCIA DIMENSIONAL" not in label
 
         assert len(hist.findall(".//{*}scatterChart/{*}ser"))==2
         assert len(xml("charts/chart11").findall(".//{*}lineChart/{*}ser"))==4

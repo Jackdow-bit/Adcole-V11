@@ -634,7 +634,7 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
 
 
 def integrate(base, filename):
-    from supports import Lot, decorate, profile, ranking_chart, histogram_chart, direction_chart
+    from supports import Lot, decorate, profile, ranking_chart, histogram_chart, direction_chart, header_decoration
 
     result = BytesIO()
     with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
@@ -834,6 +834,7 @@ def integrate(base, filename):
                 write(path,direction_chart(data))
                 anchor(direction,0,32,7,15)
                 draw.append(direction)
+                header_decoration(draw)
             else:
                 anchor(draw[0], 0, 11, 17 if n == 2 else 12, 13 if n == 2 else 17)
                 if n == 2:

@@ -92,3 +92,16 @@ dinámicas y 23 segmentadores existentes. Verificar en Excel de escritorio
 que la nueva versión abra sin reparación y que el recálculo durante filtros
 mantenga perfil, histograma, desviación y concentrado. La vista auxiliar de
 renderizado no ejecuta los segmentadores ni las líneas scatter secundarias.
+
+### Revisión puntual del encabezado — 21-dic-2026
+
+Se rediseñaron exclusivamente las filas 1–2 del dashboard Apoyos conforme a
+la referencia visual: azul marino, texto blanco, subtítulo dorado
+«ANÁLISIS DIMENSIONAL», metadato de generación del reporte Adcole en hora local
+America/Monterrey y tres formas diagonales DrawingML editables (bandas con
+degradado y acento dorado). La fecha es la de exportación, no la fecha de
+medición. El lienzo y las posiciones de los segmentadores y gráficas se
+mantienen; se incrementó únicamente la altura de la fila 2. Se confirmó por
+comparación de las partes XML que los datos, las gráficas, los cachés y los
+23 segmentadores no cambiaron. Pendiente comprobar las formas y el texto
+en Excel de escritorio; el renderizador auxiliar no dibuja esas geometrías.

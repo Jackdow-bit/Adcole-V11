@@ -1,6 +1,8 @@
 """Executive journal panel. Keep source decisions separate from drawing limits."""
 
 from collections import defaultdict
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from statistics import mean, stdev
 
 from lxml import etree as E
@@ -111,7 +113,10 @@ def palette(styles):
             applyFill=1,
             applyNumberFormat=1,
         )
-        add(xf, "alignment", horizontal="left" if key in ("title","section","brand") else "center", vertical="center", shrinkToFit=1)
+        if key == "brand":
+            add(xf, "alignment", horizontal="left", vertical="center", wrapText=1)
+        else:
+            add(xf, "alignment", horizontal="left" if key in ("title","section") else "center", vertical="center", shrinkToFit=1)
     for group in fonts, fills, xfs:
         group.set("count", str(len(group)))
     return ids
@@ -237,9 +242,44 @@ def decorate(ws, styles, lot, data, capacity, ranking):
                 cell.set("t", "e" if value == "#N/A" else "str")
             add(cell, "v").text = str(value)
 
-    put(1, "A:P", "ENGICOM | GODZILLA", "title")
-    put(1, "Q:X", "01 / APOYOS · mm", "title")
-    put(2, "A:X", "INTELIGENCIA DIMENSIONAL  ·  ADCOLE  /  INDICADORES DEL LOTE EXPORTADO", "brand")
+    def rich_header(row, cols, runs, key):
+        """Native cell rich text: title/date remain editable in Excel."""
+        put(row, cols, "", key)
+        ref=cols.split(":")[0]+str(row)
+        cell=rows[row].find(f"{{*}}c[@r='{ref}']")
+        inline=cell.find("{*}is")
+        inline.clear()
+        for value,size,color,bold,italic in runs:
+            run=add(inline,"r")
+            pr=add(run,"rPr")
+            add(pr,"rFont",val="Arial")
+            if bold: add(pr,"b")
+            if italic: add(pr,"i")
+            add(pr,"color",rgb="FF"+color)
+            add(pr,"sz",val=size)
+            t=add(run,"t")
+            t.set("{http://www.w3.org/XML/1998/namespace}space","preserve")
+            t.text=value
+
+    # Header only. Use the actual export clock; do not mistake it for a measurement date.
+    generated=datetime.now(ZoneInfo("America/Monterrey")).strftime("%d/%m/%Y · %H:%M")
+    put(1, "A:H", "ENGICOM | GODZILLA", "title")
+    rich_header(2,"A:H",[
+        ("ANÁLISIS DIMENSIONAL",12,"DBA65C",True,False),
+        ("\nREPORTE ADCOLE · GENERADO "+generated,9,"C9D9E6",False,False)
+    ],"brand")
+    rich_header(1,"K:Q",[
+        ("CONTROL DIMENSIONAL DE ÁRBOL DE LEVAS",12,"B5C8D7",True,True)
+    ],"title")
+    rich_header(2,"K:Q",[
+        ("CONTROL DE CALIDAD  /  LOTE EXPORTADO",10,"8CA9BC",False,False)
+    ],"brand")
+    rich_header(1,"R:X",[
+        ("01 / APOYOS · mm",19,"F5F8FC",True,False)
+    ],"title")
+    rich_header(2,"R:X",[
+        ("INSPECCIÓN ADCOLE",10,"D8B36A",True,False)
+    ],"brand")
 
     size, bad = len(lot.pieces), len(lot.rejected)
     for cols, label, value, style in [
@@ -335,7 +375,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     heights={**{r:11 for r in range(3,11)},
              **{r:13 for r in range(14,31)},
              **{r:13.5 for r in range(38,48)},
-             1:34,2:20,11:19,12:37,13:23,31:20,32:23,40:19,48:20,49:6,50:20}
+             1:34,2:34,11:19,12:37,13:23,31:20,32:23,40:19,48:20,49:6,50:20}
     for r in range(1,51):
         if r not in rows:
             rows[r]=add(cells,"row",r=r)
@@ -691,3 +731,42 @@ def direction_chart(data):
     add(ch,"dispBlanksAs",val="gap")
     dark_chart(space,plot,1000)
     return space
+
+
+def header_decoration(draw):
+    """Decorative, editable DrawingML geometry in the reserved I:J header only."""
+    xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+    specs=[
+        ("Banda diagonal azul marino",[(0,100000),(58000,0),(92000,0),(34000,100000)],[(0,"0B2032"),(55000,"21465E"),(100000,"102B40")]),
+        ("Sombra diagonal",[(39000,100000),(97000,0),(100000,0),(100000,25000),(56000,100000)],[(0,"081725"),(100000,"17354B")]),
+        ("Acento diagonal dorado",[(0,100000),(58000,0),(61500,0),(3500,100000)],[(0,"AD7429"),(50000,"F6D58B"),(100000,"C9943C")]),
+    ]
+    for idx,(name,points,stops) in enumerate(specs,30):
+        shape_anchor=add(draw,"twoCellAnchor",xdr,editAs="oneCell")
+        for tag,col,row in (("from",8,0),("to",10,2)):
+            corner=add(shape_anchor,tag)
+            for key,value in (("col",col),("colOff",0),("row",row),("rowOff",0)):
+                add(corner,key).text=str(value)
+        sp=add(shape_anchor,"sp")
+        nv=add(sp,"nvSpPr")
+        add(nv,"cNvPr",id=idx,name=name)
+        add(nv,"cNvSpPr")
+        props=add(sp,"spPr")
+        xf=add(props,"xfrm",A)
+        add(xf,"off",x=0,y=0)
+        add(xf,"ext",cx=1295400,cy=863600)
+        geom=add(props,"custGeom",A)
+        for name in ("avLst","gdLst","ahLst","cxnLst"):
+            add(geom,name)
+        add(geom,"rect",l="l",t="t",r="r",b="b")
+        path=add(add(geom,"pathLst"),"path",w=100000,h=100000)
+        for i,(x,y) in enumerate(points):
+            add(add(path,"moveTo" if i==0 else "lnTo"),"pt",x=x,y=y)
+        add(path,"close")
+        fill=add(props,"gradFill",A,rotWithShape=1)
+        gs=add(fill,"gsLst")
+        for pos,color in stops:
+            add(add(gs,"gs",pos=pos),"srgbClr",val=color)
+        add(fill,"lin",ang=5400000,scaled=1)
+        add(add(props,"ln",A),"noFill")
+        add(shape_anchor,"clientData")
