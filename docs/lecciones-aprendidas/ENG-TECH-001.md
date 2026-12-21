@@ -6,3 +6,10 @@ Síntoma: salida no contiene dashboards o gráficas aprobadas. Causa no confirma
 ## TEC-003 | Restricciones de entorno
 Historial: Codespaces no disponible para usuario. Priorizar flujo navegador/GitHub/Streamlit. No afirmar despliegue o ejecución sin evidencia.
 Cada solución futura incluirá pasos reproducibles, evidencia antes/después y prevención.
+
+## TEC-004 | Reparación al abrir Excel
+Reporte histórico 18/12: Excel solicitó reparación. Revisar relaciones XML, gráficos dinámicos, slicer caches, estilos y partes del paquete. Obtener log de reparación y probar apertura sin aviso, guardar y reabrir; causa no comprobada.
+## TEC-005 | Filtros no recalculan indicadores
+Reporte histórico: segmentadores conectados pero FTQ/Ppk no recalculaban. Probar cada filtro y combinaciones contra cálculo independiente; distinguir conexión de tabla dinámica de actualización de fórmulas y gráficos. No declarar corregido sin evidencia.
+## Trazabilidad histórica
+Commit 5f2564b reportado el 18/12; 1866c26 reportado el 21/12, PR #1 abierto según conversación. Verificar estado actual en GitHub antes de implementar. No se reejecutaron pruebas.
