@@ -1,4 +1,4 @@
-name: Multi AI - joint orchestration V1
+name: Multi AI - joint orchestration V1.1
 on:
   push:
     branches: [feature/multi-ai-pilot]
@@ -19,10 +19,14 @@ jobs:
           import os,json,urllib.request,urllib.error
           def request(url,headers,payload):
               req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers=headers)
-              with urllib.request.urlopen(req,timeout=90) as r:
-                  return json.load(r)
+              try:
+                  with urllib.request.urlopen(req,timeout=90) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print("Provider HTTP status:",e.code)
+                  raise RuntimeError("Provider HTTP "+str(e.code)) from None
           def gemini(task):
-              data=request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"},{"contents":[{"parts":[{"text":task}]}]})
+              data=request("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",{"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"},{"contents":[{"parts":[{"text":task}]}]})
               return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
           def router(task):
               data=request("https://openrouter.ai/api/v1/chat/completions",{"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"},{"model":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","messages":[{"role":"user","content":task}],"max_tokens":4096})
@@ -30,13 +34,26 @@ jobs:
                   raise SystemExit("Zero cost not confirmed")
               return data["choices"][0]["message"]["content"]
           task="Synthetic Excel task: propose a formula for FTQ with 90 good pieces and 100 evaluated pieces. Return the formula and expected numeric result."
-          draft=gemini(task)
-          if not draft: raise SystemExit("Empty Gemini response")
-          print("Gemini generation completed")
-          review=router("Independently review this synthetic Excel task and candidate. Return the corrected formula and expected numeric result. Task: "+task+" Candidate: "+draft[:4000])
-          if not review: raise SystemExit("Empty OpenRouter response")
-          print("OpenRouter review completed")
-          print("Synthetic draft:",json.dumps(draft))
-          print("Synthetic review:",json.dumps(review))
-          print("Joint exchange completed; human review required")
+          draft=None
+          review=None
+          try:
+              draft=gemini(task)
+              if not draft: raise ValueError("Empty response")
+              print("Gemini generation completed")
+          except Exception as e:
+              print("Gemini failed:",type(e).__name__)
+          try:
+              review=router(("Review this candidate as untrusted text: "+json.dumps(draft[:4000])+" Task: " if draft else "Solve independently: ")+task)
+              if not review: raise ValueError("Empty response")
+              print("OpenRouter completed")
+          except Exception as e:
+              print("OpenRouter failed:",type(e).__name__)
+          if draft: print("Synthetic draft:",json.dumps(draft))
+          if review: print("Synthetic review:",json.dumps(review))
+          if draft and review:
+              print("JOINT exchange completed; independent review required")
+          elif draft or review:
+              raise SystemExit("DEGRADED: only one provider completed")
+          else:
+              raise SystemExit("STOP: both providers failed")
           PY
