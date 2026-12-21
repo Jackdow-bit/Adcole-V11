@@ -13,3 +13,7 @@ Reporte histórico 18/12: Excel solicitó reparación. Revisar relaciones XML, g
 Reporte histórico: segmentadores conectados pero FTQ/Ppk no recalculaban. Probar cada filtro y combinaciones contra cálculo independiente; distinguir conexión de tabla dinámica de actualización de fórmulas y gráficos. No declarar corregido sin evidencia.
 ## Trazabilidad histórica
 Commit 5f2564b reportado el 18/12; 1866c26 reportado el 21/12, PR #1 abierto según conversación. Verificar estado actual en GitHub antes de implementar. No se reejecutaron pruebas.
+
+
+## TEC-006 | Corrección visual de segmentadores
+Módulo tools/fix_slicer_styles.py, rama feature/excel-native-pivot-dashboards, commit 35b8faa. Piloto con ocho estados explícitos y estilo EngicomGodzillaNavy. Fotografía del usuario confirma contraste visual seleccionado/no seleccionado; usuario congela diseño. Barra de desplazamiento nativa no configurable mediante estilo de segmentador. No se certifica recálculo ni apertura sin reparación por esta fotografía.
