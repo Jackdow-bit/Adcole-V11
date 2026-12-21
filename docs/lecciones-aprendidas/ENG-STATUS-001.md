@@ -38,3 +38,7 @@ Usuario acepta provisionalmente la propuesta visual y solicita sumarla al prompt
 Rama pilot/apoyos-integral-v1 en 9c0fb24, derivada de feature/excel-native-pivot-dashboards en 35b8faa. Archivo privado Engicom_Apoyos_Dashboard_Integral_V1.xlsx. Cuatro módulos implementados para revisión. El módulo de salud no se implementó. Auditoría numérica sobre muestra sintética realizada, sin certificación del proceso real. La aplicación local de desarrollo conserva su exportador y pasó las tres rutas AppTest. No se identificó el despliegue de producción ni se actualizó. Ninguna fusión.
 
 Próxima acción: revisar el piloto en Excel de escritorio y Android, sin aceptar reparaciones. Seleccionar una sola línea y liberar el filtro inicial de pieza. Verificar gráficas, rangos, casos sin datos, colores, persistencia y alcance de la barra KPI. Obtener aprobación antes de integrar la plantilla al flujo de carga y descarga o replicar el diseño.
+
+
+## Continuidad | Análisis 3 | 2026-12-21
+Prioridad vigente: corregir exclusivamente gráfica de puntos de Apoyos; histograma aplazado por usuario, conservarlo sin cambios. Recuperar última versión autorizada (V4 mencionada, verificar identidad), inspeccionar series X/Y y ejes, corregir posición de puntos rojos conservando valor real y apoyo/pieza. Consultar nueva entrada ENG-LA-001. No hay Excel nuevo ni certificación funcional. Multi-IA recuperación entre chats verificada; motor de edición y ejecución remota pendientes. No tocar main ni producción.
