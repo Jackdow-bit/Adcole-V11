@@ -1,0 +1,33 @@
+name: Gemini - connectivity
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['.github/workflows/gemini-connectivity.yml']
+permissions:
+  contents: read
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify Gemini API connectivity
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request, urllib.error
+          key=os.environ.get("GEMINI_API_KEY")
+          if not key:
+              raise SystemExit("Missing Gemini configuration")
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",headers={"x-goog-api-key":key})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  data=json.load(response)
+          except urllib.error.HTTPError as e:
+              raise SystemExit("Gemini HTTP status: "+str(e.code))
+          models=[m["name"] for m in data.get("models",[]) if "generateContent" in m.get("supportedGenerationMethods",[])]
+          if not models:
+              raise SystemExit("No generation models available")
+          print("Gemini connectivity PASS")
+          print("Available generation models:",json.dumps(models))
+          PY
