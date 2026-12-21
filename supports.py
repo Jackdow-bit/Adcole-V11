@@ -368,7 +368,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
     put(48,"H:O","Meta 1.33 · RO = Runout.","hint")
     # Dark canvas under charts, controls, and table panels. No cells below the native pivot are touched.
     from openpyxl.utils import get_column_letter
-    heights={**{r:11 for r in range(3,11)},
+    heights={**{r:9 for r in range(3,11)},
              **{r:13 for r in range(14,31)},
              **{r:13.5 for r in range(38,48)},
              1:34,2:34,11:19,12:37,13:23,31:20,32:23,40:19,48:20,49:6,50:20}

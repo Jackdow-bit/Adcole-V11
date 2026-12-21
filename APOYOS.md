@@ -154,3 +154,17 @@ y azules con un acento cálido; la iluminación y el fondo se funden de forma
 continua con el degradado del encabezado. Es una ilustración, no un modelo
 dimensional de ingeniería. El cuadro de fecha y el resto del dashboard
 conservan sus posiciones y formatos.
+
+### Segmentadores nativos — estilo navy/cian (encabezado congelado)
+Se conserva íntegramente el JPG aprobado y las filas 1–2. Se compacta
+la zona de filtros de 88 a 72 puntos de alto; los cinco controles conservan
+sus conexiones y selección inicial. Las columnas de botones son 2 para
+Línea, 2 para Característica, 4 para Pieza, 3 para Apoyo y 2 para Resultado.
+Se agrega un estilo nativo de segmentadores personalizado, EngicomGodzillaNavy,
+con fondo navy, bordes azul acero, selección cian y ocho estados de botones;
+se especifican Arial, negrita y tamaños 10–11 pt mediante DXF, sujeto al
+renderizado de Excel. Se preservan selección múltiple, desplazamiento y
+borrado de filtros. No se simula una lista desplegable ni se incorporan macros:
+los segmentadores nativos no admiten dicho modo. No se cambian las otras
+tres hojas de dashboard, fórmulas, gráficos ni cachés. Pendiente validación
+visual e interacción en Excel de escritorio.

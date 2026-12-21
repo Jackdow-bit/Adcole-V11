@@ -5,7 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from lxml import etree as E
 
-from excel_dashboards import rows
+from excel_dashboards import rows, APOYOS_SLICER_LAYOUT, APOYOS_SLICER_STYLE, X, S
 from supports import Lot, capability, outside
 
 
@@ -59,6 +59,31 @@ def test_sample():
         assert len(xml("workbook").find("{*}sheets"))==11
         assert [x for x in z.namelist() if "/media/" in x] == ["xl/media/engicom_header_apoyos.jpg"]
         assert z.read("xl/media/engicom_header_apoyos.jpg").startswith(b"\xff\xd8")
+        styles=xml("styles")
+        table=styles.find(f'{{*}}tableStyles/{{*}}tableStyle[@name="{APOYOS_SLICER_STYLE}"]')
+        assert table is not None and table.get("pivot")==table.get("table")=="0"
+        assert {e.get("type") for e in table}=={"wholeTable","headerRow"}
+        base_dxfs=styles.find(f"{{{S}}}dxfs")
+        custom=styles.find(f'.//{{{X}}}slicerStyle[@name="{APOYOS_SLICER_STYLE}"]')
+        extended=styles.find(f".//{{{X}}}dxfs")
+        button_styles=custom.find(f"{{{X}}}slicerStyleElements")
+        assert len(button_styles)==len(extended)==int(extended.get("count"))==8
+        assert len(base_dxfs)==int(base_dxfs.get("count"))
+        for element in table:
+            assert 0<=int(element.get("dxfId"))<len(base_dxfs)
+        for element in button_styles:
+            dxf=extended[int(element.get("dxfId"))]
+            assert E.QName(dxf).namespace==S
+            assert dxf.find("{*}font/{*}name").get("val")=="Arial"
+        selected=button_styles.find('{*}slicerStyleElement[@type="selectedItemWithData"]')
+        assert extended[int(selected.get("dxfId"))].find('.//{*}fgColor').get("rgb")=="FF17C6E0"
+        for control in xml("slicers/slicer1"):
+            j=int(control.get("name").rsplit("_",1)[1])
+            assert control.get("style")==APOYOS_SLICER_STYLE
+            assert int(control.get("columnCount"))==APOYOS_SLICER_LAYOUT[j][2]
+            assert control.get("rowHeight")=="190500"
+        for n in (2,3,4):
+            assert all(c.get("style")=="SlicerStyleLight1" for c in xml(f"slicers/slicer{n}"))
         for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):
             sheet=xml(f"worksheets/sheet{7+n}")
             start=32 if n==1 else 25
@@ -84,6 +109,8 @@ def test_sample():
             assert helper.find("{*}dataFields")[0].get("subtotal")=="count"
             assert helper.find("{*}dataFields")[0].get("fld")=="8"
         sheet=xml("worksheets/sheet8")
+        assert all(sheet.find(f'.//{{*}}row[@r="{r}"]').get("ht")=="9" for r in range(3,11))
+        assert all(sheet.find(f'.//{{*}}row[@r="{r}"]').get("ht")=="34" for r in (1,2))
         with z.open("xl/worksheets/sheet1.xml") as stream:
             detail=list(rows(stream))[1:]
         lot=Lot()
@@ -130,6 +157,13 @@ def test_sample():
                 assert pr.find("{*}latin").get("typeface")=="Arial"
                 native_header.append("date")
                 continue
+            slicer=anchor.find(".//{*}slicer")
+            if slicer is not None:
+                j=int(slicer.get("name").rsplit("_",1)[1])
+                col,w,_=APOYOS_SLICER_LAYOUT[j]
+                assert (x,y,x2,y2)==(col,2,col+w-1,9)
+                assert (start[1].text,end[1].text)==("38100","523875")
+                assert (start[3].text,end[3].text)==("28575","76200")
             for a,b,c,d in rects:
                 assert x2<=a or c<=x or y2<=b or d<=y
             rects.append((x,y,x2,y2))

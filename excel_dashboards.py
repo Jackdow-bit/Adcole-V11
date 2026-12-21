@@ -16,6 +16,15 @@ X = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
 C = O + "drawingml/2006/chart"
 A = O + "drawingml/2006/main"
 RID = "{" + R + "}id"
+APOYOS_SLICER_STYLE = "EngicomGodzillaNavy"
+APOYOS_SLICER_LAYOUT = {
+    # Field: start column, width in columns, button columns.
+    2: (0, 4, 2),     # Línea
+    5: (4, 6, 2),     # Característica
+    1: (10, 5, 4),    # Pieza
+    4: (15, 5, 3),    # Apoyo
+    8: (20, 4, 2),    # Resultado
+}
 MEASURES = [
     (6, "Promedio de Medicion", "average", "0070C0"),
     (10, "Espec. máxima", "max", "D82332"),
@@ -446,6 +455,83 @@ def anchor(element, x, y, width, height):
         corner[2].text = str(row)
 
 
+def compact_support_slicer(shape, field):
+    """Keep the native controls inside rows 3–10, with equal gutters.
+
+    Offsets are EMUs; 9-point filter rows and 8.5-character columns
+    remain independent of the approved A1:X2 banner.
+    """
+    x, width, _ = APOYOS_SLICER_LAYOUT[field]
+    anchor(shape, x, 2, width - 1, 7)
+    # A 4px leading inset and a 55px trailing offset in the last column
+    # leave a gutter between controls on the 8.5-character dashboard grid.
+    for corner, coloff, rowoff in (
+        (shape[0], 38100, 28575),
+        (shape[1], 523875, 76200),
+    ):
+        corner[1].text = str(coloff)
+        corner[3].text = str(rowoff)
+
+
+def support_slicer_style(styles, slicer_styles):
+    """Native, named Excel slicer style (MS-XLSX 2.3.2.4).
+
+    Whole-slicer and header formatting reference ordinary SpreadsheetML
+    dxfs; button-state formatting references the x14 dxfs extension.
+    Append after all conditional formats so existing dxf IDs stay stable.
+    """
+    ordinary = styles.find("{*}dxfs")
+    table_styles = styles.find("{*}tableStyles")
+    table = add(table_styles, "tableStyle", name=APOYOS_SLICER_STYLE,
+                pivot=0, table=0, count=2)
+    table_styles.set("count", str(len(table_styles)))
+    ext_list = slicer_styles.getparent().getparent()
+    extended = add(add(ext_list, "ext",
+                       uri="{46F421CA-312F-682F-3DD2-61675219B42D}"),
+                   "dxfs", X, count=0)
+    custom = add(slicer_styles, "slicerStyle", name=APOYOS_SLICER_STYLE)
+    button_styles = add(custom, "slicerStyleElements")
+
+    def dxf(destination, background, foreground, border, bold=False, size=10):
+        index = len(destination)
+        item = add(destination, "dxf", S)
+        font = add(item, "font")
+        add(font, "name", val="Arial")
+        add(font, "b", val=int(bold))
+        add(font, "color", rgb="FF" + foreground)
+        add(font, "sz", val=size)
+        pattern = add(add(item, "fill"), "patternFill", patternType="solid")
+        add(pattern, "fgColor", rgb="FF" + background)
+        add(pattern, "bgColor", rgb="FF" + background)
+        edges = add(item, "border")
+        for side in ("left", "right", "top", "bottom"):
+            add(add(edges, side, style="thin"), "color", rgb="FF" + border)
+        destination.set("count", str(len(destination)))
+        return index
+
+    for kind, bg, fg, edge, bold, size in (
+        ("wholeTable", "0A1D2C", "DCE9F3", "365B74", False, 10),
+        ("headerRow", "10283A", "F0F6FC", "365B74", True, 11),
+    ):
+        add(table, "tableStyleElement", type=kind,
+            dxfId=dxf(ordinary, bg, fg, edge, bold, size))
+
+    # Distinguish selection, availability and hover; no red/green quality
+    # colors are used here because this is a selection state, not NOK/OK.
+    for kind, bg, fg, edge, bold in (
+        ("unselectedItemWithData", "20374B", "E5F0F8", "42627B", False),
+        ("selectedItemWithData", "17C6E0", "071B2A", "64E4EF", True),
+        ("unselectedItemWithNoData", "101F2D", "8095A6", "293C4C", False),
+        ("selectedItemWithNoData", "165164", "B0D6E0", "39788B", False),
+        ("hoveredUnselectedItemWithData", "315770", "FFFFFF", "67D7EA", False),
+        ("hoveredSelectedItemWithData", "61E2F0", "071B2A", "A5F4FA", True),
+        ("hoveredUnselectedItemWithNoData", "1C3444", "A2B7C7", "486579", False),
+        ("hoveredSelectedItemWithNoData", "20687D", "E1F5F8", "5C9EAA", False),
+    ):
+        add(button_styles, "slicerStyleElement", type=kind,
+            dxfId=dxf(extended, bg, fg, edge, bold))
+
+
 def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     cache = root("slicerCacheDefinition", X)
     cache.attrib.update({"name": name, "sourceName": header})
@@ -713,7 +799,7 @@ def integrate(base, filename):
         workbook = "xl/workbook.xml"
         caches = add(wb, "pivotCaches")
         slicers = extension(wb, "BBE1A952-AA13-448e-AADC-164F8A28A991", "slicerCaches")
-        extension(
+        slicer_styles = extension(
             styles,
             "EB79DEF2-80B8-43e5-95BD-54CBDDF9020C",
             "slicerStyles",
@@ -864,23 +950,23 @@ def integrate(base, filename):
                 )
                 write(path, slicer_cache(n, name, headers[j], books[j], selected, j, sheet_base))
                 label = {5: "Característica", 7: "Área"}.get(j, headers[j])
-                add(
+                view = add(
                     panel,
                     "slicer",
                     name=control,
                     cache=name,
                     caption=label,
-                    rowHeight=215900,
-                    style="SlicerStyleDark1" if n == 1 else "SlicerStyleLight1",
+                    rowHeight=190500 if n == 1 else 215900,
+                    style=APOYOS_SLICER_STYLE if n == 1 else "SlicerStyleLight1",
                 )
+                if n == 1:
+                    view.set("columnCount", str(APOYOS_SLICER_LAYOUT[j][2]))
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
                 if n == 2:
                     x=3*k
                 if n==1:
-                    # Place line first, then characteristic, piece, support, result.
-                    x,w={2:(0,4),5:(4,6),1:(10,5),4:(15,5),8:(20,4)}[j]
-                    anchor(shape,x,2,w,8)
+                    compact_support_slicer(shape, j)
                 else:
                     anchor(shape, x, 3, (3 if k<5 else 2) if n==2 else 2, 7)
                 props = shape.find(".//{*}cNvPr")
@@ -890,6 +976,7 @@ def integrate(base, filename):
                 draw.append(shape)
             write(controls, panel)
             write(drawing, draw)
+        support_slicer_style(styles, slicer_styles)
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()
