@@ -8,3 +8,7 @@ No inventar fuente, tamaño, HEX, dimensiones ni posiciones: extraer del último
 
 ## Recuperación ampliada 2026-12-21
 Aprobación histórica: fondo azul marino, mediciones OK turquesa, puntos fuera de especificación rojos grandes con borde blanco, límites rojos discontinuos, nominal gris, eje agrupado por apoyo/leva y pieza. Perfil ampliado; histograma con límites discontinuos; Ppk con barras y referencia 1.33; concentrados por apoyo y leva. Filtros objetivo: línea, característica, apoyo/leva, pieza, resultado. Mantener tablas y gráficas editables nativas. Título congelado. HEX, tipografía, tamaños y posiciones exactos pendientes de recuperar del archivo aprobado. No confundir propuesta de mapa de calor con aprobación definitiva.
+
+
+## Estándar congelado | 2026-12-21
+Segmentadores: Arial 11 pt; fondo #142D43; estados (fondo/texto): sin seleccionar #365D78/#FFFFFF; seleccionado #10C7EF/#071B2A; sin datos #263F53/#93A8B9; seleccionado sin datos #146E91/#E4F6FC; cursor sin selección #477694/#FFFFFF; cursor seleccionado #55D9F5/#071B2A; cursor sin datos #34536B/#BACAD6; cursor seleccionado sin datos #2085A6/#FFFFFF. Valores del módulo piloto, apariencia aprobada por usuario; no todos los estados individualmente certificados. Conservar dimensiones y conexiones; barra nativa blanca aceptada. No cambiar diseño sin autorización.
