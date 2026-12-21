@@ -1,0 +1,30 @@
+{
+  "project_id": "multi-ia",
+  "task_id": "MULTI-IA-V2-REMOTE-001",
+  "task_type": "synthetic",
+  "description": "Cross-chat persistent task retrieval and controlled execution",
+  "input_ref": null,
+  "acceptance_criteria": [
+    "Retrieve same ID from independent chat",
+    "Execute authorized synthetic operation",
+    "Recover evidence without duplicate execution"
+  ],
+  "protected_components": [
+    "main",
+    "production"
+  ],
+  "authorized_tools": [
+    "GitHub",
+    "Python"
+  ],
+  "classification": "synthetic",
+  "budget_mxn": 0,
+  "max_attempts": 3,
+  "status": "Recibida",
+  "checkpoint": {
+    "revision": 0,
+    "attempts": 0
+  },
+  "output_ref": null,
+  "evidence": []
+}
