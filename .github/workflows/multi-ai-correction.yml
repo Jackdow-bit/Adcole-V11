@@ -1,4 +1,4 @@
-name: Multi AI - correction pilot 004
+name: Multi AI - correction pilot 005
 on:
   push:
     branches: [feature/multi-ai-pilot]
@@ -15,7 +15,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           python - <<'PY'
-          import os,json,urllib.request,subprocess,tempfile,pathlib
+          import os,json,urllib.request,subprocess,tempfile,pathlib,re,ast
           prompt = """Return only Python source defining metrics(values,lsl,usl). Use math and statistics only. Reject nonfinite or inverted limits by returning None. Otherwise always return dict ftq,pp,ppk; empty data yields all None; single valid value yields FTQ but no Pp/Ppk. Ignore None and nonfinite measurements. FTQ here is synthetic dimensional conformance fraction, inclusive limits, not official Adcole FTQ. Use sample stdev, Pp=(usl-lsl)/(6*s), Ppk=min(usl-mean,mean-lsl)/(3*s). Zero deviation yields None for Pp/Ppk. Previous candidate failed empty, singleton and nonfinite limits."""
           harness = """
           import math
@@ -51,7 +51,18 @@ jobs:
               if usage.get("cost")!=0: raise SystemExit("Zero cost not confirmed")
               choice=data["choices"][0]
               code=choice["message"].get("content") or ""
-              if not code.strip() or choice.get("finish_reason")=="length": continue
+              if not code.strip() or choice.get("finish_reason")=="length":
+                  print("Empty or truncated candidate",flush=True)
+                  continue
+              code=code.strip()
+              fenced=re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n```",code,re.S)
+              if fenced: code=fenced.group(1)
+              try:
+                  ast.parse(code)
+              except SyntaxError as exc:
+                  print("Syntax error:",exc.msg,"line",exc.lineno,flush=True)
+                  prompt += "\nReturn valid Python only. Previous syntax error: "+exc.msg
+                  continue
               with tempfile.TemporaryDirectory() as d:
                   p=pathlib.Path(d); p.chmod(0o755)
                   (p/"candidate.py").write_text(code)
@@ -61,12 +72,13 @@ jobs:
                   try:
                       result=subprocess.run(cmd,capture_output=True,text=True,timeout=20)
                       report=result.stdout[-2000:]
-                      print(json.dumps(report),flush=True)
+                      diagnostic="Exit code: "+str(result.returncode)+"\nSTDOUT:\n"+report+"\nSTDERR:\n"+result.stderr[-4000:]
+                      print(json.dumps(diagnostic),flush=True)
                       if result.returncode==0 and all("Case "+str(i)+" PASS" in report.splitlines() for i in range(1,12)):
                           print("Candidate source:",json.dumps(code),flush=True)
                           print("Pilot tests PASS; independent source review required")
                           break
-                      prompt += "\nPrevious candidate:\n"+code[:12000]+"\nTest report:\n"+report+"\nCorrect failures without regressions."
+                      prompt += "\nPrevious candidate:\n"+code[:12000]+"\nTest report:\n"+diagnostic+"\nCorrect failures without regressions."
                   except subprocess.TimeoutExpired:
                       prompt += "\nPrevious candidate timed out. Return a simple bounded implementation."
           else: raise SystemExit("No candidate passed within three attempts")
