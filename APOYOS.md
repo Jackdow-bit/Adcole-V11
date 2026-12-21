@@ -127,3 +127,12 @@ y el degradado de la línea diagonal. Los tres textos secundarios usan Arial
 Adcole y sigue siendo un cuadro nativo, actualizado en cada exportación.
 Se conserva el tamaño A1:X2. En el archivo sintético, las filas 3 en adelante,
 todas las gráficas y los 23 segmentadores son idénticos a la revisión anterior.
+
+### Integración fotográfica del camshaft real
+Se reemplaza la ilustración sintética por una composición de la fotografía
+original del usuario, con rotación de la escena, encuadre del segundo
+árbol de levas, gradación cromática azul y desvanecido de bordes. No se
+generan ni alteran los detalles dimensionales de la pieza fotografiada.
+El repositorio contiene exclusivamente el banner final; no la fotografía
+original del área de producción. Se preserva la tipografía y el cuadro nativo
+de la fecha, así como todas las celdas de análisis y dibujos posteriores.
