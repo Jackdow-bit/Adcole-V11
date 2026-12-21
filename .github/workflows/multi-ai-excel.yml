@@ -1,0 +1,50 @@
+name: Multi IA Excel Expert V1 - integrity pilot
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['.github/workflows/multi-ai-excel.yml', 'multi-ia/excel_expert.py']
+  workflow_dispatch:
+    inputs:
+      task_json:
+        description: 'Synthetic task JSON only; no private data'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/feature/multi-ai-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test package integrity guard
+        env:
+          TASK_JSON: ${{ inputs.task_json }}
+        run: |
+          python - <<'PY'
+          import sys,json,os,zipfile,tempfile,pathlib
+          sys.path.insert(0,'multi-ia')
+          from excel_expert import compare,validate_task
+          from checkpoints import Checkpoints
+          t=validate_task(json.loads(os.environ.get('TASK_JSON') or pathlib.Path('multi-ia/templates/excel-task.json').read_text()))
+          with tempfile.TemporaryDirectory() as d:
+              def fixture(name,chart,book):
+                  p=pathlib.Path(d)/name
+                  with zipfile.ZipFile(p,'w') as z:
+                      z.writestr('xl/charts/chart1.xml',chart)
+                      z.writestr('xl/workbook.xml',book)
+                  return p
+              a=fixture('before.zip','<chart/>','<book/>')
+              b=fixture('after.zip','<chart changed="1"/>','<book/>')
+              c=fixture('bad.zip','<chart changed="1"/>','<book changed="1"/>')
+              assert compare(a,b,['xl/charts/chart1.xml'])['pass']
+              assert not compare(a,c,['xl/charts/chart1.xml'])['pass']
+              assert not compare(a,b,[])['pass']
+              db=Checkpoints(str(pathlib.Path(d)/'checkpoint.db'))
+              db.save({'task_id':t['task_id'],'next_action':'review','result':compare(a,b,['xl/charts/chart1.xml'])})
+              assert db.load(t['task_id'])['result']['pass']
+              print('PASS: synthetic ZIP/XML integrity guards and checkpoint; not Excel rendering')
+          PY
