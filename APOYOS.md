@@ -145,3 +145,12 @@ referencia, con iluminación lateral, reflejos y sombras sobre un fondo
 navy continuo. El fundido se aplica a la escena completa, no a una silueta
 recortada. No es una reproducción dimensional certificada de la pieza.
 La estructura A1:X2, la fecha nativa y las métricas no se modifican.
+
+### Referencia frontal de tres cuartos — integración de estudio
+Se sustituye solo la imagen del encabezado por una escena de estudio basada
+en la nueva fotografía de referencia: extremo frontal perforado, hombros
+escalonados y perfiles excéntricos de levas. El acero tiene reflejos blancos
+y azules con un acento cálido; la iluminación y el fondo se funden de forma
+continua con el degradado del encabezado. Es una ilustración, no un modelo
+dimensional de ingeniería. El cuadro de fecha y el resto del dashboard
+conservan sus posiciones y formatos.
