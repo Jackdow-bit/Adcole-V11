@@ -14,3 +14,6 @@ No modificar main ni producción sin autorización. No repetir pruebas certifica
 Folio, fecha, módulo, fuente, síntoma, intento fallido, causa (confirmada/hipótesis), decisión y responsable, solución, rama/commit/archivo, evidencia, estado (propuesto/aprobado/implementado/validado/pendiente), regresión, siguiente acción.
 ## Confidencialidad
 El repositorio se ha reportado público. No guardar datos de cliente, mediciones reales, credenciales, imágenes propietarias ni información industrial sensible sin autorización y revisión de visibilidad. Usar datos sintéticos y referencias internas.
+
+## Regla obligatoria de fidelidad visual (2026-12-21)
+Toda decisión de diseño debe partir de la imagen de referencia aprobada por el usuario y la propuesta aceptada. Comparar proporciones, tipografía, colores, líneas divisorias, acentos, espacios y jerarquía antes de entregar. No sustituir elementos por simplificaciones arbitrarias. Si Excel limita la reproducción, explicar la diferencia y solicitar aprobación antes de congelar. Mantener componentes ya congelados.
