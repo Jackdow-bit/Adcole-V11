@@ -1,0 +1,73 @@
+name: Multi AI - correction pilot 004
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['.github/workflows/multi-ai-correction.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Generate and validate up to three candidates
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,subprocess,tempfile,pathlib
+          prompt = """Return only Python source defining metrics(values,lsl,usl). Use math and statistics only. Reject nonfinite or inverted limits by returning None. Otherwise always return dict ftq,pp,ppk; empty data yields all None; single valid value yields FTQ but no Pp/Ppk. Ignore None and nonfinite measurements. FTQ here is synthetic dimensional conformance fraction, inclusive limits, not official Adcole FTQ. Use sample stdev, Pp=(usl-lsl)/(6*s), Ppk=min(usl-mean,mean-lsl)/(3*s). Zero deviation yields None for Pp/Ppk. Previous candidate failed empty, singleton and nonfinite limits."""
+          harness = """
+          import math
+          from candidate import metrics
+          def expected(v,l,u):
+              if not math.isfinite(l) or not math.isfinite(u) or l>=u: return None
+              x=[a for a in v if a is not None and math.isfinite(a)]
+              n=len(x)
+              if not n: return dict(ftq=None,pp=None,ppk=None)
+              f=sum(l<=a<=u for a in x)/n
+              m=sum(x)/n
+              s=math.sqrt(sum((a-m)**2 for a in x)/(n-1)) if n>1 else 0
+              return dict(ftq=f,pp=(u-l)/(6*s) if s else None,ppk=min(u-m,m-l)/(3*s) if s else None)
+          cases=[([1,2,3],0,4),([-1,2,5],0,4),([None,1,float('nan'),2],0,4),([2,2],0,4),([2],0,4),([5],0,4),([],0,4),([1,2],4,0),([1,2],0,float('inf')),([1,2],float('nan'),4),([5,6,7],0,4)]
+          failures=[]
+          for i,(v,l,u) in enumerate(cases,1):
+              try:
+                  a=metrics(v,l,u); e=expected(v,l,u)
+                  ok=(a is None) if e is None else isinstance(a,dict) and set(a)==set(e) and all(a[k] is None if e[k] is None else isinstance(a[k],(int,float)) and math.isclose(a[k],e[k],rel_tol=1e-9,abs_tol=1e-12) for k in e)
+              except Exception: ok=False
+              if not ok: failures.append(i)
+              print('Case',i,'PASS' if ok else 'FAIL')
+          raise SystemExit(bool(failures))
+          """
+          # Pull trusted runtime before processing untrusted output.
+          subprocess.run(["docker","pull","python:3.12-slim"],check=True)
+          for attempt in range(1,4):
+              payload={"model":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","messages":[{"role":"user","content":prompt}],"max_tokens":8192}
+              req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"})
+              with urllib.request.urlopen(req,timeout=150) as response: data=json.load(response)
+              usage=data.get("usage",{})
+              print("Attempt",attempt,"Usage",json.dumps(usage),flush=True)
+              if usage.get("cost")!=0: raise SystemExit("Zero cost not confirmed")
+              choice=data["choices"][0]
+              code=choice["message"].get("content") or ""
+              if not code.strip() or choice.get("finish_reason")=="length": continue
+              with tempfile.TemporaryDirectory() as d:
+                  p=pathlib.Path(d); p.chmod(0o755)
+                  (p/"candidate.py").write_text(code)
+                  (p/"test_metrics.py").write_text(harness)
+                  # No network, secrets, writable host mount, capabilities or root.
+                  cmd=["docker","run","--rm","--network","none","--read-only","--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534","--memory","128m","--cpus","0.5","--pids-limit","32","-v",d+":/work:ro","-w","/work","python:3.12-slim","python","-B","test_metrics.py"]
+                  try:
+                      result=subprocess.run(cmd,capture_output=True,text=True,timeout=20)
+                      report=result.stdout[-2000:]
+                      print(json.dumps(report),flush=True)
+                      if result.returncode==0 and all("Case "+str(i)+" PASS" in report.splitlines() for i in range(1,12)):
+                          print("Candidate source:",json.dumps(code),flush=True)
+                          print("Pilot tests PASS; independent source review required")
+                          break
+                      prompt += "\nPrevious candidate:\n"+code[:12000]+"\nTest report:\n"+report+"\nCorrect failures without regressions."
+                  except subprocess.TimeoutExpired:
+                      prompt += "\nPrevious candidate timed out. Return a simple bounded implementation."
+          else: raise SystemExit("No candidate passed within three attempts")
+          PY
