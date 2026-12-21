@@ -531,9 +531,11 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
     merges=ws.find("{*}mergeCells")
     add(ws.find("{*}cols"),"col",min=53,max=57,width=18,hidden=1,customWidth=1)
     positions=list(APOYO_IDS) if n==1 else list(range(1,17))
-    start=46 if n==1 else 25
+    start=32 if n==1 else 25
     label="APOYO" if n==1 else "LEVA"
-    lastcol="L" if n==1 else "Q"
+    lastcol="X" if n==1 else "Q"
+    firstcol="P" if n==1 else "A"
+    position_start=17 if n==1 else 2
     counts=concentration["selected"]
 
     def put(r,col,value,style="text",end=None,formula=None):
@@ -541,8 +543,12 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
         if row is None:
             row=add(cells,"row",r=r)
         if start<=r<=start+4:
-            row.attrib.update(dict(ht="25",customHeight="1"))
-        cell=add(row,"c",r=f"{col}{r}",s=ids[style])
+            row.attrib.update(dict(ht="20" if n==1 else "25",customHeight="1"))
+        ref=f"{col}{r}"
+        existing=row.find(f"{{{S}}}c[@r='{ref}']")
+        if existing is not None:
+            row.remove(existing)
+        cell=add(row,"c",r=ref,s=ids[style])
         if formula: add(cell,"f").text=formula
         if isinstance(value,str) and not formula:
             cell.set("t","inlineStr")
@@ -566,11 +572,11 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
         for i,t in enumerate(active_statuses,54):
             put(r,get_column_letter(i),counts.get((v,t)))
 
-    put(start,"A",f"CONCENTRACIÓN DE RECHAZOS POR {label}  /  SEGÚN FILTROS  /  NOK #","head",lastcol)
-    put(start+1,"A",label,"head")
-    put(start+2,"A","NOK (med.)","head")
+    put(start,firstcol,f"CONCENTRACIÓN DE RECHAZOS POR {label} · NOK #","section" if n==1 else "head",lastcol)
+    put(start+1,firstcol,label,"head")
+    put(start+2,firstcol,"NOK #","head")
     vals=[]; refs=[]
-    for i,v in enumerate(positions,2):
+    for i,v in enumerate(positions,position_start):
         col=get_column_letter(i)
         put(start+1,col,v,"head")
         count=counts.get((v,"Nok"),0)
@@ -582,15 +588,20 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
     affected=sum(v>0 for v in vals)
     lot_total=sum(concentration["lot"].values())
     if n==1:
-        put(start+1,"I","POSICIONES CON NOK","head","L")
-        put(start+2,"I",f"{affected} / {len(vals)}","count","L",
-            f'COUNTIF({a}:{b},">0")&" / {len(vals)}"')
+        put(start+3,"P",f"{affected} / {len(vals)} apoyos con NOK","count","T",
+            f'COUNTIF({a}:{b},">0")&" / {len(vals)} apoyos con NOK"')
+        put(start+3,"U",f"{sum(vals)} NOK #","bad","X",f'SUM({a}:{b})&" NOK #"')
     summary=f"{affected} de {len(vals)} posiciones con NOK  |  Concentración: {affected/len(vals):.1%}  |  Mediciones NOK: {sum(vals)}  |  NOK total del lote: {lot_total}"
-    put(start+3,"A",summary,"hint",lastcol,
-        f'COUNTIF({a}:{b},">0")&" de {len(vals)} posiciones con NOK  |  Concentración: "&TEXT(COUNTIF({a}:{b},">0")/{len(vals)},"0.0%")&"  |  Mediciones NOK: "&SUM({a}:{b})&"  |  NOK total del lote: {lot_total}"')
+    sr=start+4 if n==1 else start+3
+    if n==1:
+        put(sr,firstcol,f"Concentración: {affected/len(vals):.1%} · lote: {lot_total} NOK #","hint",lastcol,
+            f'"Concentración: "&TEXT(COUNTIF({a}:{b},">0")/{len(vals)},"0.0%")&" · lote: {lot_total} NOK #"')
+    else:
+        put(sr,firstcol,summary,"hint",lastcol,
+            f'COUNTIF({a}:{b},">0")&" de {len(vals)} posiciones con NOK  |  Concentración: "&TEXT(COUNTIF({a}:{b},">0")/{len(vals)},"0.0%")&"  |  Mediciones NOK: "&SUM({a}:{b})&"  |  NOK total del lote: {lot_total}"')
     names=" · ".join(str(v) for v,c in zip(positions,vals) if c)
-    nameformula='&'.join(f'IF({ref}>0,{get_column_letter(i)}{start+1}&" · ","")' for i,ref in enumerate(refs,2))
-    put(start+4,"A","Posiciones: "+(names+" · " if names else "ninguna"),"hint",lastcol,
+    nameformula='&'.join(f'IF({ref}>0,{get_column_letter(i)}{start+1}&" · ","")' for i,ref in enumerate(refs,position_start))
+    put(sr+1,firstcol,"Posiciones: "+(names+" · " if names else "ninguna"),"hint",lastcol,
         f'IF(SUM({a}:{b})=0,"Posiciones: ninguna","Posiciones: "&{nameformula})')
     # Red only when official NOK count is positive; conditional style follows slicers.
     dxfs=styles.find("{*}dxfs")
@@ -606,6 +617,16 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
     rule=add(cf,"cfRule",type="cellIs",dxfId=len(dxfs)-1,priority=1,operator="greaterThan")
     add(rule,"formula").text="0"
     ws.insert(list(ws).index(merges)+1,cf)
+    if n==1:
+        dxf=add(dxfs,"dxf")
+        xf=styles.find("{*}cellXfs")[ids["pct_bad"]]
+        dxf.append(deepcopy(styles.find("{*}fonts")[int(xf.get("fontId"))]))
+        dxf.append(deepcopy(styles.find("{*}fills")[int(xf.get("fillId"))]))
+        dxfs.set("count",str(len(dxfs)))
+        varcf=E.Element("{"+S+"}conditionalFormatting",sqref="W41:W47")
+        rule=add(varcf,"cfRule",type="cellIs",dxfId=len(dxfs)-1,priority=2,operator="greaterThan")
+        add(rule,"formula").text="0"
+        ws.insert(list(ws).index(cf)+1,varcf)
     merges.set("count",str(len(merges)))
     cells[:]=sorted(cells,key=lambda row:int(row.get("r")))
     for row in cells:
@@ -613,7 +634,7 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
 
 
 def integrate(base, filename):
-    from supports import Lot, decorate, profile, ranking_chart, histogram_chart
+    from supports import Lot, decorate, profile, ranking_chart, histogram_chart, direction_chart
 
     result = BytesIO()
     with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
@@ -786,7 +807,7 @@ def integrate(base, filename):
                 rejection_panel(page, styles, concentration, n, headers, axis, selected, active_points, active_statuses, pages)
                 write(ws, page)
                 del page
-                anchor(draw[0], 0, 13, 7, 32)
+                anchor(draw[0], 0, 13, 16, 17)
                 bars = deepcopy(draw[0])
                 props = bars.find(".//{*}cNvPr")
                 props.attrib.update({"id": "5", "name": "Ppk del lote"})
@@ -794,7 +815,7 @@ def integrate(base, filename):
                 content(path, "drawingml.chart")
                 bars.find(".//{*}chart").set(RID, link(drawing, "chart", path))
                 write(path, ranking_chart(ranking[:8]))
-                anchor(bars, 7, 34, 5, 11)
+                anchor(bars, 7, 32, 8, 15)
                 hist = deepcopy(draw[0])
                 props = hist.find(".//{*}cNvPr")
                 props.attrib.update({"id": "6", "name": "Distribución dimensional"})
@@ -802,9 +823,17 @@ def integrate(base, filename):
                 content(path, "drawingml.chart")
                 hist.find(".//{*}chart").set(RID, link(drawing, "chart", path))
                 write(path, histogram_chart(data))
-                anchor(hist, 7, 13, 5, 19)
+                anchor(hist, 16, 13, 8, 17)
                 draw.append(hist)
                 draw.append(bars)
+                direction = deepcopy(draw[0])
+                direction.find(".//{*}cNvPr").attrib.update({"id":"7","name":"Desviación dimensional"})
+                path="xl/charts/direction.xml"
+                content(path,"drawingml.chart")
+                direction.find(".//{*}chart").set(RID,link(drawing,"chart",path))
+                write(path,direction_chart(data))
+                anchor(direction,0,32,7,15)
+                draw.append(direction)
             else:
                 anchor(draw[0], 0, 11, 17 if n == 2 else 12, 13 if n == 2 else 17)
                 if n == 2:
@@ -838,13 +867,18 @@ def integrate(base, filename):
                     cache=name,
                     caption=label,
                     rowHeight=215900,
-                    style="SlicerStyleDark2" if n == 1 else "SlicerStyleLight1",
+                    style="SlicerStyleDark1" if n == 1 else "SlicerStyleLight1",
                 )
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
                 if n == 2:
                     x=3*k
-                anchor(shape, x, 5 if n == 1 else 3, (3 if k<5 else 2) if n==2 else 4 if n == 1 and k == 0 else 2, 7)
+                if n==1:
+                    # Place line first, then characteristic, piece, support, result.
+                    x,w={2:(0,4),5:(4,6),1:(10,5),4:(15,5),8:(20,4)}[j]
+                    anchor(shape,x,2,w,8)
+                else:
+                    anchor(shape, x, 3, (3 if k<5 else 2) if n==2 else 2, 7)
                 props = shape.find(".//{*}cNvPr")
                 props.set("id", str(10 + k))
                 props.set("name", control)

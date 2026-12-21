@@ -67,3 +67,28 @@ La gráfica Ppk apunta a AD15:AD22 (valores), AB15:AB22 (etiquetas) y AC15:AC22 
 Los concentrados de Apoyos y Levas usan exclusivamente el resultado Nok de la fuente, no una comparación con el dibujo. Se conservan cuatro cachés y 23 segmentadores; se incorporan dos tablas dinámicas auxiliares ocultas (`Rechazos1`/`Rechazos2`) con el mismo caché de cada familia y los mismos segmentadores. Por eso el número total de tablas dinámicas es seis, aunque solo hay cuatro paneles. Los conteos visibles usan GETPIVOTDATA y formato condicional; se listan siete apoyos en orden físico y 16 levas en una fila. La prevalencia se expresa como posiciones físicas afectadas / posiciones físicas totales de la familia; se identifica también el total oficial del lote (no filtrado).
 
 Validación automatizada: muestra industrial sintética de 15 piezas / 5.970 mediciones, comprobación independiente de Ppk, perfil rojo, histograma, conteo NOK positivo, generación incremental global y por línea, y lectura OOXML/openpyxl sin guardar. Pendiente la validación interactiva en Excel de escritorio: abrir sin reparación, probar cambio de característica, selección múltiple, filtro Resultado, selección de piezas, línea, posición y restauración de los filtros; verificar visualmente las líneas verticales y la recoloración de los concentrados, guardar y reabrir. No se ha ejecutado Streamlit en este entorno y las funciones de visualización Plotly no son parte de estas pruebas.
+
+## Rediseño visual del 21-dic-2026 — referencia ejecutiva del usuario
+
+Se conserva el generador nativo; el lienzo A:X de Apoyos utiliza encabezado de
+marca, cinco segmentadores en la parte superior (Línea primero), seis KPI del
+lote claramente identificados, perfil de 2/3 del ancho, histograma de 16 bins,
+y tres bloques inferiores: desviación superior/inferior, Ppk descendente y
+concentración de NOK con tabla de variación por apoyo. Las gráficas tienen
+fondo oscuro, texto claro y marcadores rojos para valores fuera de dibujo.
+El Ppk colorea las barras por los cortes 1.33, 1.66 y 3.00; conserva la meta
+1.33 y abrevia nombres largos para evitar truncarlos (RO = Runout).
+
+La gráfica de desviación cuenta la selección del perfil (medición > LSE o
+medición < LIE), no los rechazos oficiales. El concentrado mantiene el conteo
+GETPIVOTDATA de NOK según #. Los KPI y Ppk representan el lote exportado, no
+los segmentadores. Para Ppk por línea, exportar Línea 1 o Línea 2 por separado.
+No se cambia cálculo de capacidad, parser, límites ni fuente; no se modifica
+el flujo Streamlit. El rediseño de las otras familias espera aprobación visual.
+
+Pruebas de aceptación: test_supports, test_industrial, test_excel y archivo
+sintético de 30 piezas / 11,940 registros, con cuatro cachés, seis tablas
+dinámicas y 23 segmentadores existentes. Verificar en Excel de escritorio
+que la nueva versión abra sin reparación y que el recálculo durante filtros
+mantenga perfil, histograma, desviación y concentrado. La vista auxiliar de
+renderizado no ejecuta los segmentadores ni las líneas scatter secundarias.

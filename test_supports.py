@@ -60,7 +60,7 @@ def test_sample():
         assert not any("/media/" in x for x in z.namelist())
         for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):
             sheet=xml(f"worksheets/sheet{7+n}")
-            start=46 if n==1 else 25
+            start=32 if n==1 else 25
             with z.open(f"xl/worksheets/sheet{n}.xml") as stream:
                 detail=list(rows(stream))[1:]
             first=detail[0]
@@ -72,7 +72,7 @@ def test_sample():
                 return sheet.find(f'.//{{*}}c[@r="{ref}"]')
             def number(ref):
                 return float(cell(ref).findtext("{*}v"))
-            for i,pos in enumerate(positions,2):
+            for i,pos in enumerate(positions,17 if n==1 else 2):
                 ref=f"{get_column_letter(i)}{start+2}"
                 assert number(ref)==counts[pos]
                 assert "GETPIVOTDATA" in cell(ref).findtext("{*}f")
@@ -98,6 +98,25 @@ def test_sample():
         freq=[float(pt[0].text) for pt in hist.findall(".//{*}barChart/{*}ser/{*}val//{*}pt")]
         initial=[(r[1],r[4],r[6],r[10],r[9]) for r in detail if r[5]==detail[0][5]]
         assert sum(freq)==len(initial)
+        direction=xml("charts/direction")
+        actual=[int(pt[0].text) for pt in direction.findall(".//{*}barChart/{*}ser/{*}val//{*}pt")]
+        assert actual==[sum(x is not None and hi is not None and x>hi for _,_,x,hi,lo in initial),
+                        sum(x is not None and lo is not None and x<lo for _,_,x,hi,lo in initial)]
+        assert hist.findtext(".//{*}barChart/{*}ser/{*}val/{*}numRef/{*}f").endswith("$AM$25:$AM$40")
+        assert len({c.get("r") for c in sheet.findall(".//{*}c")})==len(sheet.findall(".//{*}c"))
+        # Native drawings must fit the executive canvas and never overlap.
+        drawing=xml("drawings/drawing11")
+        rects=[]
+        for anchor in drawing:
+            start,end=anchor[0],anchor[1]
+            x,y=int(start[0].text),int(start[2].text)
+            x2,y2=int(end[0].text),int(end[2].text)
+            assert 0<=x<x2<=24 and 0<=y<y2<=50
+            for a,b,c,d in rects:
+                assert x2<=a or c<=x or y2<=b or d<=y
+            rects.append((x,y,x2,y2))
+        assert len(rects)==9 # 5 slicers + 4 editable charts
+
         assert len(hist.findall(".//{*}scatterChart/{*}ser"))==2
         assert len(xml("charts/chart11").findall(".//{*}lineChart/{*}ser"))==4
         assert histogram_data([(1,"A",5,10,0),(2,"B",6,9,1)])[3:5]==(None,None)
