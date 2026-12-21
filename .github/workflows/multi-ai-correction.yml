@@ -1,4 +1,4 @@
-name: Multi AI - correction pilot 005
+name: Multi AI - correction pilot 006
 on:
   push:
     branches: [feature/multi-ai-pilot]
@@ -30,6 +30,12 @@ jobs:
               s=math.sqrt(sum((a-m)**2 for a in x)/(n-1)) if n>1 else 0
               return dict(ftq=f,pp=(u-l)/(6*s) if s else None,ppk=min(u-m,m-l)/(3*s) if s else None)
           cases=[([1,2,3],0,4),([-1,2,5],0,4),([None,1,float('nan'),2],0,4),([2,2],0,4),([2],0,4),([5],0,4),([],0,4),([1,2],4,0),([1,2],0,float('inf')),([1,2],float('nan'),4),([5,6,7],0,4)]
+          import random
+          rng=random.Random(621)
+          cases += [([0,4],0,4),([float('inf'),None],0,4),([1,2],2,2),([float('-inf'),2],0,4)]
+          for _ in range(20):
+              l=rng.uniform(-10,0); u=rng.uniform(1,10)
+              cases.append(([rng.uniform(l-2,u+2) for _ in range(rng.randint(2,50))],l,u))
           failures=[]
           for i,(v,l,u) in enumerate(cases,1):
               try:
@@ -71,10 +77,10 @@ jobs:
                   cmd=["docker","run","--rm","--network","none","--read-only","--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534","--memory","128m","--cpus","0.5","--pids-limit","32","-v",d+":/work:ro","-w","/work","python:3.12-slim","python","-B","test_metrics.py"]
                   try:
                       result=subprocess.run(cmd,capture_output=True,text=True,timeout=20)
-                      report=result.stdout[-2000:]
+                      report=result.stdout[-4000:]
                       diagnostic="Exit code: "+str(result.returncode)+"\nSTDOUT:\n"+report+"\nSTDERR:\n"+result.stderr[-4000:]
                       print(json.dumps(diagnostic),flush=True)
-                      if result.returncode==0 and all("Case "+str(i)+" PASS" in report.splitlines() for i in range(1,12)):
+                      if result.returncode==0 and all("Case "+str(i)+" PASS" in report.splitlines() for i in range(1,36)):
                           print("Candidate source:",json.dumps(code),flush=True)
                           print("Pilot tests PASS; independent source review required")
                           break
