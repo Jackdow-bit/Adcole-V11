@@ -1,0 +1,21 @@
+{
+  "project_id": "DEMO",
+  "task_id": "EXCEL-SYNTH-001",
+  "description": "Audit an authorized chart part change",
+  "input_ref": "synthetic fixture",
+  "sheet": "Demo",
+  "allowed_parts": [
+    "xl/charts/chart1.xml"
+  ],
+  "protected_parts": [
+    "xl/workbook.xml"
+  ],
+  "acceptance": [
+    "No unauthorized package changes"
+  ],
+  "visual_refs": [],
+  "budget_mxn": 0,
+  "max_attempts": 3,
+  "output_format": "xlsx",
+  "classification": "synthetic"
+}
