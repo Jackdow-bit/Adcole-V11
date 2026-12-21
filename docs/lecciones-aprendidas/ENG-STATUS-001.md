@@ -8,3 +8,7 @@ Al iniciar nuevo chat: leer ENG-KB-001, este estado y módulos relevantes; infor
 
 ## Actualización de recuperación ampliada 2026-12-21
 Último commit reportado en conversación: 1866c26, PR #1 abierto, main sin fusionar (estado histórico, no verificado en rama de código). Se reportó perfil ampliado, histograma, concentrados y 23 segmentadores. Existen reportes de pruebas con diferentes alcances y resultados; no combinar cifras de archivos distintos. Bloqueos: apertura sin reparación, selección y color efectivos, recálculo FTQ/Ppk, Ppk por línea, identidad exacta. Próximo paso: identificar archivo y commit efectivos y certificar en Excel escritorio. No se recuperó conversación íntegra ni referencias visuales originales.
+
+
+## Actualización 2026-12-21 | Segmentadores congelados
+Título y apariencia de segmentadores aprobados. Pendiente replicar estilo a restantes 18 segmentadores e integrar exportación Streamlit, verificar apertura sin reparación y recálculo FTQ/Ppk. No rediseñar componentes congelados.
