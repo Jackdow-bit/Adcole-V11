@@ -23,3 +23,7 @@ Fuente: recuperación parcial de Análisis 1 y chats relacionados; reportes hist
 
 ## LA-0011 | 2026-12-21 | Segmentadores aprobados
 Usuario confirma apariencia correcta mediante fotografía del piloto y ordena congelar segmentadores. Selección turquesa y no selección azul distinguibles. Barra blanca nativa de desplazamiento: limitación visual aceptada; no sustituir por macros ni desplegables sin autorización. Validación visual aprobada; recálculo integral y replicación pendientes. Código piloto commit 35b8faa.
+
+
+## LA-0012 | 2026-12-21 | Fidelidad de barra KPI
+Piloto inicial omitió divisores; V2 añadió bordes pero no reprodujo la propuesta según usuario. No aprobar V2. Lección: contrastar cada elemento con la referencia antes de entregar. Corregir marco fino azul grisáceo, acento vertical por KPI, diagonal dorada inicial, divisor fino entre contexto e indicadores, espacios y proporciones. Pendiente nueva prueba visual.
