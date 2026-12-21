@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "DEMO-001",
+  "project": "Multi-IA",
+  "classification": "synthetic",
+  "objective": "Validar continuidad entre proveedores con FTQ sintético",
+  "status": "pending",
+  "revision": 0,
+  "approved_requirements": [
+    "90 piezas buenas de 100 evaluadas",
+    "Resultado esperado 90%",
+    "Sin datos privados ni ejecución de código generado"
+  ],
+  "completed": [],
+  "pending": [
+    "Generar resultado",
+    "Revisar resultado",
+    "Registrar evidencia"
+  ],
+  "next_action": "Generar fórmula y resultado",
+  "provider": null,
+  "evidence": [],
+  "max_attempts": 3,
+  "budget_mxn": 0
+}
