@@ -5,7 +5,10 @@ from pathlib import Path
 from zipfile import ZipFile
 from lxml import etree as E
 
-from excel_dashboards import rows, APOYOS_SLICER_LAYOUT, APOYOS_SLICER_STYLE, X, S
+from excel_dashboards import (
+    rows, APOYOS_SLICER_LAYOUT, APOYOS_SLICER_STYLE, APOYOS_SLICER_ROW_HEIGHT,
+    APOYOS_SLICER_ACTIVE, X, S,
+)
 from supports import Lot, capability, outside
 
 
@@ -67,6 +70,10 @@ def test_sample():
         custom=styles.find(f'.//{{{X}}}slicerStyle[@name="{APOYOS_SLICER_STYLE}"]')
         extended=styles.find(f".//{{{X}}}dxfs")
         button_styles=custom.find(f"{{{X}}}slicerStyleElements")
+        # DXFs must precede style definitions; explicit namespace prefix matches
+        # Excel-generated custom-style extension ordering.
+        assert extended.getparent().getnext() is custom.getparent().getparent()
+        assert extended.prefix==custom.prefix=="x14"
         assert len(button_styles)==len(extended)==int(extended.get("count"))==8
         assert len(base_dxfs)==int(base_dxfs.get("count"))
         for element in table:
@@ -75,13 +82,23 @@ def test_sample():
             dxf=extended[int(element.get("dxfId"))]
             assert E.QName(dxf).namespace==S
             assert dxf.find("{*}font/{*}name").get("val")=="Arial"
+            pattern=dxf.find("{*}fill/{*}patternFill")
+            assert pattern.get("patternType") is None
+            assert pattern.find("{*}fgColor") is None
+            assert pattern.find("{*}bgColor") is not None
         selected=button_styles.find('{*}slicerStyleElement[@type="selectedItemWithData"]')
-        assert extended[int(selected.get("dxfId"))].find('.//{*}fgColor').get("rgb")=="FF17C6E0"
+        unselected=button_styles.find('{*}slicerStyleElement[@type="unselectedItemWithData"]')
+        active=extended[int(selected.get("dxfId"))]
+        idle=extended[int(unselected.get("dxfId"))]
+        assert active.find('.//{*}bgColor').get("rgb")=="FF"+APOYOS_SLICER_ACTIVE=="FF10C7EF"
+        assert idle.find('.//{*}bgColor').get("rgb")=="FF365D78"
+        assert active.find('{*}font/{*}color').get("rgb")=="FF071B2A"
+        assert idle.find('{*}font/{*}color').get("rgb")=="FFFFFFFF"
         for control in xml("slicers/slicer1"):
             j=int(control.get("name").rsplit("_",1)[1])
             assert control.get("style")==APOYOS_SLICER_STYLE
             assert int(control.get("columnCount"))==APOYOS_SLICER_LAYOUT[j][2]
-            assert control.get("rowHeight")=="190500"
+            assert int(control.get("rowHeight"))==APOYOS_SLICER_ROW_HEIGHT[j]
         for n in (2,3,4):
             assert all(c.get("style")=="SlicerStyleLight1" for c in xml(f"slicers/slicer{n}"))
         for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):

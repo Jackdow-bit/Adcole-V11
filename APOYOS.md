@@ -168,3 +168,19 @@ borrado de filtros. No se simula una lista desplegable ni se incorporan macros:
 los segmentadores nativos no admiten dicho modo. No se cambian las otras
 tres hojas de dashboard, fórmulas, gráficos ni cachés. Pendiente validación
 visual e interacción en Excel de escritorio.
+
+### Revisión de selección — turquesa aprobado
+En Excel de escritorio el estilo anterior filtraba correctamente, pero los
+elementos activos e inactivos no se diferenciaban visualmente. La revisión
+adopta RGB(16,199,239) / #10C7EF exacto para selección con datos, azul acero
+#365D78 para elementos disponibles no seleccionados, texto oscuro sobre
+turquesa y blanco sobre azul acero. Se usa fondo #142D43 y borde #6388A5.
+Se amplían los botones de Línea y Resultado a 30 pt, y los de los demás
+segmentadores a 17 pt, dentro del mismo espacio A3:X10.
+La colección x14:dxfs se emite antes de x14:slicerStyles, con prefijo x14
+explícito y relleno diferencial de fondo (bgColor) sin patrón solid de celda.
+Esta corrección sigue la convención de serialización documentada por EPPlus.
+Se valida automáticamente el valor exacto del RGB, orden de extensiones,
+estados y conexiones. Es necesario comprobar el contraste y la interacción
+en Excel de escritorio para confirmar la corrección visual; las otras
+hojas, encabezado, gráficos, cálculos y cachés permanecen intactos.

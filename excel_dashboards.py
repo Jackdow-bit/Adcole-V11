@@ -17,6 +17,8 @@ C = O + "drawingml/2006/chart"
 A = O + "drawingml/2006/main"
 RID = "{" + R + "}id"
 APOYOS_SLICER_STYLE = "EngicomGodzillaNavy"
+APOYOS_SLICER_ACTIVE = "10C7EF"  # RGB(16, 199, 239), user-approved turquoise.
+APOYOS_SLICER_ROW_HEIGHT = {2: 381000, 5: 215900, 1: 215900, 4: 215900, 8: 381000}
 APOYOS_SLICER_LAYOUT = {
     # Field: start column, width in columns, button columns.
     2: (0, 4, 2),     # Línea
@@ -473,7 +475,7 @@ def compact_support_slicer(shape, field):
         corner[3].text = str(rowoff)
 
 
-def support_slicer_style(styles, slicer_styles):
+def support_slicer_style(styles):
     """Native, named Excel slicer style (MS-XLSX 2.3.2.4).
 
     Whole-slicer and header formatting reference ordinary SpreadsheetML
@@ -485,14 +487,24 @@ def support_slicer_style(styles, slicer_styles):
     table = add(table_styles, "tableStyle", name=APOYOS_SLICER_STYLE,
                 pivot=0, table=0, count=2)
     table_styles.set("count", str(len(table_styles)))
-    ext_list = slicer_styles.getparent().getparent()
-    extended = add(add(ext_list, "ext",
-                       uri="{46F421CA-312F-682F-3DD2-61675219B42D}"),
-                   "dxfs", X, count=0)
+    # Excel consumes the extended DXF list before the named slicer styles.
+    # Keep the standard x14 prefix on both extension elements and serialize
+    # the DXF extension first (the previous reverse order lost item colors).
+    ext_list = styles.find("{*}extLst")
+    if ext_list is None:
+        ext_list = add(styles, "extLst")
+    dxf_ext = E.SubElement(ext_list, "{" + S + "}ext",
+                           uri="{46F421CA-312F-682F-3DD2-61675219B42D}",
+                           nsmap={"x14": X})
+    extended = add(dxf_ext, "dxfs", X, count=0)
+    style_ext = E.SubElement(ext_list, "{" + S + "}ext",
+                             uri="{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}",
+                             nsmap={"x14": X})
+    slicer_styles = add(style_ext, "slicerStyles", X, defaultSlicerStyle="SlicerStyleLight1")
     custom = add(slicer_styles, "slicerStyle", name=APOYOS_SLICER_STYLE)
     button_styles = add(custom, "slicerStyleElements")
 
-    def dxf(destination, background, foreground, border, bold=False, size=10):
+    def dxf(destination, background, foreground, border, bold=False, size=11):
         index = len(destination)
         item = add(destination, "dxf", S)
         font = add(item, "font")
@@ -500,8 +512,9 @@ def support_slicer_style(styles, slicer_styles):
         add(font, "b", val=int(bold))
         add(font, "color", rgb="FF" + foreground)
         add(font, "sz", val=size)
-        pattern = add(add(item, "fill"), "patternFill", patternType="solid")
-        add(pattern, "fgColor", rgb="FF" + background)
+        # Table/slicer differential fills use the background-only form
+        # used by Excel-style custom slicers, not cell-XF solid patterns.
+        pattern = add(add(item, "fill"), "patternFill")
         add(pattern, "bgColor", rgb="FF" + background)
         edges = add(item, "border")
         for side in ("left", "right", "top", "bottom"):
@@ -510,8 +523,8 @@ def support_slicer_style(styles, slicer_styles):
         return index
 
     for kind, bg, fg, edge, bold, size in (
-        ("wholeTable", "0A1D2C", "DCE9F3", "365B74", False, 10),
-        ("headerRow", "10283A", "F0F6FC", "365B74", True, 11),
+        ("wholeTable", "142D43", "F1F7FE", "6388A5", False, 11),
+        ("headerRow", "142D43", "FFFFFF", "6388A5", True, 11),
     ):
         add(table, "tableStyleElement", type=kind,
             dxfId=dxf(ordinary, bg, fg, edge, bold, size))
@@ -519,14 +532,14 @@ def support_slicer_style(styles, slicer_styles):
     # Distinguish selection, availability and hover; no red/green quality
     # colors are used here because this is a selection state, not NOK/OK.
     for kind, bg, fg, edge, bold in (
-        ("unselectedItemWithData", "20374B", "E5F0F8", "42627B", False),
-        ("selectedItemWithData", "17C6E0", "071B2A", "64E4EF", True),
-        ("unselectedItemWithNoData", "101F2D", "8095A6", "293C4C", False),
-        ("selectedItemWithNoData", "165164", "B0D6E0", "39788B", False),
-        ("hoveredUnselectedItemWithData", "315770", "FFFFFF", "67D7EA", False),
-        ("hoveredSelectedItemWithData", "61E2F0", "071B2A", "A5F4FA", True),
-        ("hoveredUnselectedItemWithNoData", "1C3444", "A2B7C7", "486579", False),
-        ("hoveredSelectedItemWithNoData", "20687D", "E1F5F8", "5C9EAA", False),
+        ("unselectedItemWithData", "365D78", "FFFFFF", "6388A5", False),
+        ("selectedItemWithData", APOYOS_SLICER_ACTIVE, "071B2A", "5EDFF8", True),
+        ("unselectedItemWithNoData", "263F53", "93A8B9", "426077", False),
+        ("selectedItemWithNoData", "146E91", "E4F6FC", "53B6D0", True),
+        ("hoveredUnselectedItemWithData", "477694", "FFFFFF", "88C9E6", False),
+        ("hoveredSelectedItemWithData", "55D9F5", "071B2A", "A0EDFA", True),
+        ("hoveredUnselectedItemWithNoData", "34536B", "BACAD6", "6388A5", False),
+        ("hoveredSelectedItemWithNoData", "2085A6", "FFFFFF", "69C8DF", True),
     ):
         add(button_styles, "slicerStyleElement", type=kind,
             dxfId=dxf(extended, bg, fg, edge, bold))
@@ -799,12 +812,6 @@ def integrate(base, filename):
         workbook = "xl/workbook.xml"
         caches = add(wb, "pivotCaches")
         slicers = extension(wb, "BBE1A952-AA13-448e-AADC-164F8A28A991", "slicerCaches")
-        slicer_styles = extension(
-            styles,
-            "EB79DEF2-80B8-43e5-95BD-54CBDDF9020C",
-            "slicerStyles",
-            defaultSlicerStyle="SlicerStyleLight1",
-        )
         serial = 0
         # The original source tables retain sheet IDs 1–7. Optional report
         # sheets can precede the four appended pivot dashboards.
@@ -956,7 +963,7 @@ def integrate(base, filename):
                     name=control,
                     cache=name,
                     caption=label,
-                    rowHeight=190500 if n == 1 else 215900,
+                    rowHeight=APOYOS_SLICER_ROW_HEIGHT[j] if n == 1 else 215900,
                     style=APOYOS_SLICER_STYLE if n == 1 else "SlicerStyleLight1",
                 )
                 if n == 1:
@@ -976,7 +983,7 @@ def integrate(base, filename):
                 draw.append(shape)
             write(controls, panel)
             write(drawing, draw)
-        support_slicer_style(styles, slicer_styles)
+        support_slicer_style(styles)
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()
