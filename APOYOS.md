@@ -105,3 +105,15 @@ mantienen; se incrementó únicamente la altura de la fila 2. Se confirmó por
 comparación de las partes XML que los datos, las gráficas, los cachés y los
 23 segmentadores no cambiaron. Pendiente comprobar las formas y el texto
 en Excel de escritorio; el renderizador auxiliar no dibuja esas geometrías.
+
+### Encabezado gráfico — revisión visual
+Por solicitud del usuario, únicamente las dos filas de encabezado de Apoyos
+se cubren con una imagen de alta resolución (3072 × 182 px) que incluye la
+identidad gráfica, el título, el acento diagonal y una ilustración de árbol
+de levas basada en la fotografía proporcionada (no es un plano técnico).
+Se superpone un único cuadro de texto nativo de Excel con fecha y hora real
+de exportación (America/Monterrey). Se conserva el texto original en las
+celdas debajo del encabezado y no se mueven los segmentadores ni las gráficas.
+El jpg va incluido en el repositorio; no se requiere generar imágenes en
+cada exportación. Validar en Excel de escritorio la superposición y el
+escalado del cuadro de fecha. El resto de las hojas no cambia.

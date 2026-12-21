@@ -7,7 +7,7 @@ from statistics import mean, stdev
 
 from lxml import etree as E
 
-from excel_dashboards import A, C, add, root
+from excel_dashboards import A, C, R, add, root
 
 HIST_BINS = 16
 
@@ -429,6 +429,7 @@ def decorate(ws, styles, lot, data, capacity, ranking):
         node[:] = sorted(node, key=lambda cell: (len(cell.get("r")), cell.get("r")))
     cells[:] = [rows[k] for k in sorted(rows)]
     merges.set("count", str(len(merges)))
+    return generated
 
 
 def ranking_chart(ranking):
@@ -733,40 +734,60 @@ def direction_chart(data):
     return space
 
 
-def header_decoration(draw):
-    """Decorative, editable DrawingML geometry in the reserved I:J header only."""
-    xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
-    specs=[
-        ("Banda diagonal azul marino",[(0,100000),(58000,0),(92000,0),(34000,100000)],[(0,"0B2032"),(55000,"21465E"),(100000,"102B40")]),
-        ("Sombra diagonal",[(39000,100000),(97000,0),(100000,0),(100000,25000),(56000,100000)],[(0,"081725"),(100000,"17354B")]),
-        ("Acento diagonal dorado",[(0,100000),(58000,0),(61500,0),(3500,100000)],[(0,"AD7429"),(50000,"F6D58B"),(100000,"C9943C")]),
-    ]
-    for idx,(name,points,stops) in enumerate(specs,30):
-        shape_anchor=add(draw,"twoCellAnchor",xdr,editAs="oneCell")
-        for tag,col,row in (("from",8,0),("to",10,2)):
-            corner=add(shape_anchor,tag)
-            for key,value in (("col",col),("colOff",0),("row",row),("rowOff",0)):
-                add(corner,key).text=str(value)
-        sp=add(shape_anchor,"sp")
-        nv=add(sp,"nvSpPr")
-        add(nv,"cNvPr",id=idx,name=name)
-        add(nv,"cNvSpPr")
-        props=add(sp,"spPr")
-        xf=add(props,"xfrm",A)
-        add(xf,"off",x=0,y=0)
-        add(xf,"ext",cx=1295400,cy=863600)
-        geom=add(props,"custGeom",A)
-        for name in ("avLst","gdLst","ahLst","cxnLst"):
-            add(geom,name)
-        add(geom,"rect",l="l",t="t",r="r",b="b")
-        path=add(add(geom,"pathLst"),"path",w=100000,h=100000)
-        for i,(x,y) in enumerate(points):
-            add(add(path,"moveTo" if i==0 else "lnTo"),"pt",x=x,y=y)
-        add(path,"close")
-        fill=add(props,"gradFill",A,rotWithShape=1)
-        gs=add(fill,"gsLst")
-        for pos,color in stops:
-            add(add(gs,"gs",pos=pos),"srgbClr",val=color)
-        add(fill,"lin",ang=5400000,scaled=1)
-        add(add(props,"ln",A),"noFill")
-        add(shape_anchor,"clientData")
+def header_image(draw, rid, generated):
+    """Raster banner plus native, editable generation-date textbox.
+    Chart, slicer and sheet anchors below row 2 remain untouched.
+    """
+    xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+
+    def anchored(corners):
+        node = add(draw, "twoCellAnchor", xdr, editAs="oneCell")
+        for tag, (col, coloff, row, rowoff) in zip(("from", "to"), corners):
+            corner = add(node, tag)
+            for key, value in (("col", col), ("colOff", coloff), ("row", row), ("rowOff", rowoff)):
+                add(corner, key).text = str(value)
+        return node
+
+    def rect(props, width, height):
+        xf = add(props, "xfrm", A)
+        add(xf, "off", x=0, y=0)
+        add(xf, "ext", cx=width, cy=height)
+        add(add(props, "prstGeom", A, prst="rect"), "avLst")
+
+    # The image covers exactly A1:X2, not the slicer area.
+    anchor = anchored(((0, 0, 0, 0), (24, 0, 2, 0)))
+    pic = add(anchor, "pic")
+    nv = add(pic, "nvPicPr")
+    add(nv, "cNvPr", id=30, name="Encabezado ejecutivo ENGICOM",
+        descr="Análisis dimensional Godzilla. Ilustración de árbol de levas.")
+    add(add(nv, "cNvPicPr"), "picLocks", A, noChangeAspect=1)
+    fill = add(pic, "blipFill")
+    add(fill, "blip", A).set("{" + R + "}embed", rid)
+    add(add(fill, "stretch", A), "fillRect")
+    props = add(pic, "spPr")
+    rect(props, 14630400, 863600)
+    add(add(props, "ln", A), "noFill")
+    add(anchor, "clientData")
+
+    # Native text shape is later in z-order and only occupies the reserved date slot.
+    anchor = anchored(((4, 0, 1, 218000), (7, 250000, 2, 0)))
+    shape = add(anchor, "sp")
+    nv = add(shape, "nvSpPr")
+    add(nv, "cNvPr", id=31, name="Fecha de generación del reporte")
+    add(nv, "cNvSpPr", txBox=1)
+    props = add(shape, "spPr")
+    rect(props, 2078800, 188800)
+    add(props, "noFill", A)
+    add(add(props, "ln", A), "noFill")
+    body = add(shape, "txBody")
+    add(body, "bodyPr", A, wrap="none", anchor="ctr", lIns=0, rIns=0, tIns=0, bIns=0)
+    add(body, "lstStyle", A)
+    para = add(body, "p", A)
+    add(para, "pPr", algn="l")
+    run = add(para, "r")
+    pr = add(run, "rPr", lang="es-MX", sz=1050, b=1)
+    add(add(pr, "solidFill"), "srgbClr", val="DDEAF4")
+    add(pr, "latin", typeface="Arial")
+    add(run, "t").text = generated
+    add(para, "endParaRPr", lang="es-MX")
+    add(anchor, "clientData")

@@ -117,6 +117,7 @@ def verify_connections(z):
             graphs.append(("chart", "xl/charts/capability.xml"))
             graphs.append(("chart", "xl/charts/histogram.xml"))
             graphs.append(("chart", "xl/charts/direction.xml"))
+            graphs.append(("image", "xl/media/engicom_header_apoyos.jpg"))
         assert list(links(drawing).values()) == graphs
         definition = f"xl/pivotCache/pivotCacheDefinition{n}.xml"
         ref = wb.find(f".//{{*}}pivotCache[@cacheId='{n}']")

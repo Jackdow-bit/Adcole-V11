@@ -57,7 +57,8 @@ def test_sample():
             return E.fromstring(z.read("xl/"+name+".xml"))
         assert z.testzip() is None
         assert len(xml("workbook").find("{*}sheets"))==11
-        assert not any("/media/" in x for x in z.namelist())
+        assert [x for x in z.namelist() if "/media/" in x] == ["xl/media/engicom_header_apoyos.jpg"]
+        assert z.read("xl/media/engicom_header_apoyos.jpg").startswith(b"\xff\xd8")
         for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):
             sheet=xml(f"worksheets/sheet{7+n}")
             start=32 if n==1 else 25
@@ -113,16 +114,23 @@ def test_sample():
             x,y=int(start[0].text),int(start[2].text)
             x2,y2=int(end[0].text),int(end[2].text)
             assert 0<=x<x2<=24 and 0<=y<y2<=50
+            if anchor.find("{*}pic") is not None:
+                assert (x,y,x2,y2)==(0,0,24,2)
+                assert anchor.find(".//{*}blip") is not None
+                native_header.append("image")
+                continue
             if anchor.find("{*}sp") is not None:
-                assert (x,y,x2,y2)==(8,0,10,2)
-                native_header.append(anchor.find(".//{*}cNvPr").get("name"))
-                assert anchor.find(".//{*}custGeom") is not None
+                assert (x,y,x2,y2)==(4,1,7,2)
+                assert anchor.find(".//{*}cNvSpPr").get("txBox")=="1"
+                timestamp=anchor.findtext(".//{*}txBody/{*}p/{*}r/{*}t")
+                assert timestamp in "".join(sheet.find('.//{*}c[@r="A2"]').itertext())
+                native_header.append("date")
                 continue
             for a,b,c,d in rects:
                 assert x2<=a or c<=x or y2<=b or d<=y
             rects.append((x,y,x2,y2))
         assert len(rects)==9 # 5 slicers + 4 editable charts
-        assert len(native_header)==3
+        assert native_header==["image","date"]
         header=sheet.find('.//{*}c[@r="A2"]')
         label="".join(header.itertext())
         assert "ANÁLISIS DIMENSIONAL" in label and "REPORTE ADCOLE · GENERADO" in label
