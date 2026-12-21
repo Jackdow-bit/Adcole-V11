@@ -19,3 +19,7 @@ Fuente: recuperación parcial de Análisis 1 y chats relacionados; reportes hist
 - LA-0008: se reportó que segmentadores no recalculaban FTQ/Ppk; conexión de filtros no prueba recálculo. Pendiente.
 - LA-0009: separar NOK oficial # de fuera de especificación por límites, incluso sin #.
 - LA-0010: registrar identidad exacta desde archivo aprobado; no inventar HEX ni fuentes.
+
+
+## LA-0011 | 2026-12-21 | Segmentadores aprobados
+Usuario confirma apariencia correcta mediante fotografía del piloto y ordena congelar segmentadores. Selección turquesa y no selección azul distinguibles. Barra blanca nativa de desplazamiento: limitación visual aceptada; no sustituir por macros ni desplegables sin autorización. Validación visual aprobada; recálculo integral y replicación pendientes. Código piloto commit 35b8faa.
