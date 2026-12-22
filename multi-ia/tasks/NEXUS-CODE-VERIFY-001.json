@@ -9,10 +9,26 @@
   "kind": "python_function",
   "operation": "solve",
   "provider": "openrouter",
-  "status": "running",
-  "revision": 1,
+  "status": "passed",
+  "revision": 2,
   "attempts": 1,
-  "evidence": [],
+  "evidence": [
+    {
+      "attempt": 1,
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "cost_usd": 0,
+      "candidate_sha256": "f21612a88e98224a00aa0182d9cf63bb25f4c49d74e66e87ce16c3652854764e",
+      "cases_passed": 5,
+      "reviewed_sha256": "3231c7d8115f264c8f53a0c3790333ce0e5bfac172b221778a804e1404bacc54",
+      "image_id": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+      "artifact": "nexus-reviewed",
+      "native_repo_integration": false,
+      "outcome": "passed",
+      "run": "51168066511",
+      "runner_commit": "2bf841d554469e63a80d66166eedcd0a6c05656f"
+    }
+  ],
   "source_commit": "9888e2a358e2dd2d789f8ed0dcd0c7896e59dc8e",
   "description": "Given a JSON list of synthetic records with id and marked boolean, count unique ids, unique ids with any marked true, and unmarked unique ids. Return object with keys total, marked, unmarked. Repeated ids are counted once, marked wins. Empty list returns zero counts.",
   "cases": [
