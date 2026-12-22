@@ -30,6 +30,7 @@ def pfig(d,title):
 
 def main():
     st.title('📊 Reporte NoK | ENGICOM')
+    st.caption('Revisión de pruebas: REC-V15-001-R1 | Base anterior a V15 integrado')
     st.caption('Calidad dimensional y chatter · Línea 1 / Línea 2 / Acumulado · Pareto · distribución · Pp/Ppk · detalle por pieza · Excel y PDF')
     with st.sidebar:
         st.header('Entrada de datos')
