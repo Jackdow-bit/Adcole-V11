@@ -1,0 +1,30 @@
+{
+  "task_id": "REC-V15-001-R3",
+  "project_id": "Engicom",
+  "classification": "public technical metadata only",
+  "budget_mxn": 0,
+  "max_attempts": 3,
+  "status": "Blocked before execution",
+  "checkpoint": {
+    "revision": 0,
+    "attempts": 0
+  },
+  "input_ref": "75d4e0700f8aeb3212c716eabecf1b62f2b24dfd",
+  "target_branch": "feature/excel-native-pivot-dashboards",
+  "acceptance_criteria": [
+    "Integrate recovered dashboard sources with scalable ranges",
+    "Reconcile capability indicators and top diagnostics",
+    "Restore daily auditor summary",
+    "Synthetic regression and native workbook integrity tests",
+    "Verify published commit and test deployment"
+  ],
+  "protected_components": [
+    "main",
+    "production",
+    "private workbooks"
+  ],
+  "blocker": "Existing workflows are fixed synthetic pilots; no generic task consumer or remote editing runner verified. Connector has no workflow dispatch action.",
+  "next_action": "Implement or connect authorized task runner before execution; do not send private data to providers",
+  "output_ref": null,
+  "evidence": []
+}
