@@ -15,35 +15,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  installation:
+  certification:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
-      - name: Configure Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Install Aider
         run: |
-          python -m pip install aider-chat
+          pip install aider-chat
           aider --version
 
-      - name: Verify credentials
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Verify free model
         run: |
           python - <<'PY'
+          import json
+          import urllib.request
           import os
-          for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY"):
-              if not os.getenv(key):
-                  raise SystemExit(f"Missing: {key}")
-              print(f"Available: {key}")
+
+          model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+
+          url = "https://openrouter.ai/api/v1/models"
+          with urllib.request.urlopen(url, timeout=30) as r:
+              models = json.load(r)["data"]
+
+          matches = [
+              m for m in models
+              if m["id"] == model
+              and model.endswith(":free")
+              and float(m["pricing"]["prompt"]) == 0
+              and float(m["pricing"]["completion"]) == 0
+          ]
+
+          if not matches:
+              raise SystemExit("Free model unavailable")
+
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("AIDER_MODEL=openrouter/" + model + "\n")
+
+          print("Free model verified")
           PY
 
-      - name: Verify installation
+      - name: Prepare synthetic program
         run: |
-          aider --help > /dev/null
-          echo "NEXUS-AIDER-001: INSTALLATION OK"
+          mkdir -p /tmp/nexus-aider
+          cd /tmp/nexus-aider
+          printf 'def add(a, b):\n    return a - b\n' > calculator.py
+
+      - name: Aider correction
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          cd /tmp/nexus-aider
+
+          aider \
+            --model "$AIDER_MODEL" \
+            --no-git \
+            --no-auto-commits \
+            --no-auto-test \
+            --no-auto-lint \
+            --no-analytics \
+            --yes-always \
+            --message "Fix add(a,b) to return the sum. Modify only calculator.py." \
+            calculator.py
+
+      - name: Independent validation
+        run: |
+          cd /tmp/nexus-aider
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+
+          tree = ast.parse(Path("calculator.py").read_text())
+
+          expected = ast.parse(
+              "def add(a, b):\n    return a + b\n"
+          )
+
+          assert ast.dump(tree) == ast.dump(expected), \
+              "Correction not validated"
+
+          print("NEXUS-AIDER-001: CORRECTION PASS")
+          PY
