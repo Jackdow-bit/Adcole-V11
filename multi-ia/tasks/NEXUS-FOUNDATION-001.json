@@ -1,0 +1,36 @@
+{
+  "task_id": "NEXUS-FOUNDATION-001",
+  "project_id": "nexus",
+  "classification": "public technical metadata",
+  "status": "audit_in_progress",
+  "revision": 0,
+  "date": "2026-12-22",
+  "budget_mxn": 0,
+  "max_attempts": 3,
+  "manual_blob": "c93c85f49a4b7f6a9f8b3380e295b98cb4a5166b",
+  "verified": [
+    "repository public; read/write permissions",
+    "pilot branch exists",
+    "checkpoint source 0d33595de754ac606a07e8cf108346be761121ec",
+    "Excel audit source 10a0760bf9b7dd152d571b77db16ba470c397edc",
+    "remote task record revision 0, no output or evidence"
+  ],
+  "findings": [
+    "public repository unsuitable for private data",
+    "local SQLite not remote private persistence",
+    "Excel audit not editing engine",
+    "Excel task expected path returned 404; location unresolved"
+  ],
+  "pending": [
+    "locate task and workflow evidence",
+    "audit current provider quotas and connections without charges",
+    "design private durable storage",
+    "certify cross-session recovery and Excel editing"
+  ],
+  "next_action": "Reconcile task records and workflow evidence before new execution",
+  "protected": [
+    "main",
+    "production"
+  ],
+  "external_provider_calls": 0
+}
