@@ -3,7 +3,7 @@
   "project_id": "nexus",
   "classification": "public technical metadata",
   "status": "audit_in_progress",
-  "revision": 1,
+  "revision": 2,
   "date": "2026-12-22",
   "budget_mxn": 0,
   "max_attempts": 3,
@@ -23,13 +23,15 @@
     "Tasks directory contains only remote task and Foundation checkpoint; Excel task not present there; other locations not ruled out"
   ],
   "pending": [
-    "locate missing Excel task or reconcile authorized original records",
-    "independent review of statistical candidate",
-    "audit current provider quotas and connections without charges",
-    "design private durable storage",
-    "certify cross-session recovery and Excel editing"
+    "private durable storage",
+    "cross-session recovery",
+    "Excel editing certification",
+    "independent statistical candidate review",
+    "reconcile missing Excel task",
+    "Gemini quota and billing audit",
+    "persistent retry orchestration"
   ],
-  "next_action": "Audit current provider availability and reconcile missing task without fabricating records",
+  "next_action": "Design private persistence and cross-session recovery; implement bounded persistent retry orchestration separately",
   "protected": [
     "main",
     "production"
@@ -60,6 +62,15 @@
       "run": 50915060088,
       "job": 157169276926,
       "result": "synthetic ZIP/XML integrity passed; not Excel rendering"
+    },
+    {
+      "run": 51138293735,
+      "result": "attempt 1 Gemini correct; OpenRouter NameError before request"
+    },
+    {
+      "run": 51138668056,
+      "job": 157928210526,
+      "result": "attempt 2 both providers correct FTQ 90%, checkpoint exchange passed; OpenRouter zero cost guard passed; Gemini cost not independently audited"
     }
   ]
 }
