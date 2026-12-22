@@ -58,6 +58,89 @@ def resize(f,n,raw):
     f=re.sub(r'CO\$(\d+):CO\$(\d+)',lambda m:f"CO${2+(int(m[1])-2)//30*n}:CO${1+(int(m[2])-1)//30*n}",f)
     return f
 
+
+def histogram_cards(page, styles, put, cells, n):
+    """Fixed worksheet cards; no chart data label can cover another card."""
+    merges = page.find(q("mergeCells"))
+    def merge(ref):
+        E.SubElement(merges,q("mergeCell"),ref=ref)
+        merges.set("count",str(len(merges)))
+    def card_style(bg, fg, edge, size=9):
+        fonts,fills,borders,xfs=(styles.find(q(t)) for t in ("fonts","fills","borders","cellXfs"))
+        font=E.SubElement(fonts,q("font"))
+        E.SubElement(font,q("b"));E.SubElement(font,q("sz"),val=str(size))
+        E.SubElement(font,q("color"),rgb="FF"+fg);E.SubElement(font,q("name"),val="Arial")
+        fill=E.SubElement(fills,q("fill"))
+        pat=E.SubElement(fill,q("patternFill"),patternType="solid")
+        E.SubElement(pat,q("fgColor"),rgb="FF"+bg);E.SubElement(pat,q("bgColor"),indexed="64")
+        border=E.SubElement(borders,q("border"))
+        for side in ("left","right","top","bottom"):
+            E.SubElement(E.SubElement(border,q(side),style="thin"),q("color"),rgb="FF"+edge)
+        E.SubElement(border,q("diagonal"))
+        xf=E.SubElement(xfs,q("xf"),numFmtId="0",fontId=str(len(fonts)-1),fillId=str(len(fills)-1),
+                        borderId=str(len(borders)-1),xfId="0",applyFont="1",applyFill="1",applyBorder="1",applyAlignment="1")
+        E.SubElement(xf,q("alignment"),horizontal="center",vertical="center",wrapText="1")
+        for group in (fonts,fills,borders,xfs):group.set("count",str(len(group)))
+        return str(len(xfs)-1)
+    limit=card_style("41232E","FFFFFF","F15C69")
+    stat=card_style("142D43","32B8F2","365D78")
+    note=card_style("0B1C2B","B6C9D9","294153",8)
+    for left,right,ref,style in (("Q","R","BW18",limit),("S","T","BW19",stat),
+                                  ("U","V","BW20",stat),("W","X","BW21",limit)):
+        put(left+"15",formula=ref)
+        for col in (left,right):
+            for row in (15,16):
+                a=col+str(row)
+                if a!=left+"15":put(a)
+                cells[a].set("s",style)
+        merge(f"{left}15:{right}16")
+    # Keep true specification lines and full-population statistics. Focus only
+    # the plot when Tukey fences detect extreme tails in a sufficiently large
+    # sample. Include the actual mean and every applicable specification.
+    end=54+7*n
+    data=f"C$55:C${end}"
+    nok=f"DP$55:DP${end}"
+    for a,f in {
+        "BF17":f'IF(AND(BF6=1,BF4>=20),QUARTILE({data},1),"")',
+        "BF18":f'IF(AND(BF6=1,BF4>=20),QUARTILE({data},3),"")',
+        "BF19":'IF(BF6=1,IF(AND(ISNUMBER(BF17),ISNUMBER(BF18),BF18>BF17),MIN(MAX(BF12,BF17-1.5*(BF18-BF17)),BF8:BF10),BF12),"")',
+        "BF20":'IF(BF6=1,IF(AND(ISNUMBER(BF17),ISNUMBER(BF18),BF18>BF17),MAX(MIN(BF13,BF18+1.5*(BF18-BF17)),BF8:BF10),BF13),"")',
+        "BF14":'IF(BF6=1,MAX(0.00001,(BF20-BF19)*0.07),"")',
+        "BF15":'IF(BF6=1,BF19-BF14,"")',
+        "BF16":'IF(BF6=1,BF20+BF14,"")',
+        "BF21":f'IF(BF6=1,SUMPRODUCT(--ISNUMBER({data}),--({data}<BF15)),0)',
+        "BF22":f'IF(BF6=1,SUMPRODUCT(--ISNUMBER({data}),--({data}>BF16)),0)',
+        "BW20":'IF(ISNUMBER(BF10),"DESV. EST."&CHAR(10)&IF(ISNUMBER(BF11),TEXT(BF11,"0.0000"),"N/D"),"")',
+    }.items():put(a,formula=f)
+    for row in range(2,18):
+        lower="$BF$15" if row==2 else f"BU{row-1}"
+        op=">=" if row==2 else ">"
+        for col,source in (("BV",data),("DQ",nok)):
+            upper="$BF$16" if row==17 else f"BU{row}"
+            put(f"{col}{row}",formula=f'IF(BF$6=1,SUMPRODUCT(--ISNUMBER({source}),--({source}{op}{lower}),--({source}<={upper})),NA())')
+    put("Q30",formula='IF(BF6=1,IF(BF21+BF22>0,"Fuera de escala: "&BF21&" inf. / "&BF22&" sup. | Estadísticos: todas las mediciones","Escala completa | Estadísticos: todas las mediciones"),"")')
+    for col in "QRSTUVWX":
+        a=col+"30"
+        if col!="Q":put(a)
+        cells[a].set("s",note)
+    merge("Q30:X30")
+    # The profile uses a separate fixed sidebar for the two limit values.
+    for addr,ref in (("P16","BW25"),("P27","BW24")):
+        put(addr,formula=ref);cells[addr].set("s",limit)
+        cells["P"+str(int(addr[1:])+1)].set("s",limit)
+
+def drawing_part():
+    drawing=design("drawing.xml")
+    for anchor in drawing:
+        name=anchor.find(".//{*}cNvPr")
+        if name is None:continue
+        if name.get("name")=="Distribución dimensional":
+            anchor[0].find("{*}row").text="16"
+            anchor[1].find("{*}row").text="29"
+        elif name.get("name")=="Gráfico 2":
+            anchor[1].find("{*}col").text="15"
+    return drawing
+
 def build_page(base, styles, records, data, selected, lines, n):
     page=design("sheet.xml")
     offsets=merge_styles(styles)
@@ -138,6 +221,7 @@ def build_page(base, styles, records, data, selected, lines, n):
                 old=re.sub(r'\b(DL|DN)\d+',lambda m:m[1]+str(j),old)
                 old=re.sub(r'\b('+xx+'|'+yy+r')\d+',lambda m:m[1]+str(r),old)
                 put(f"{c}{j}",formula=old)
+    histogram_cards(page,styles,put,cells,n)
     for row in list(sd):sd.remove(row)
     for r,row in sorted(rows.items()):
         children=sorted(list(row),key=lambda c:column_index_from_string(re.match("[A-Z]+",c.get("r"))[0]))
@@ -150,7 +234,18 @@ def build_page(base, styles, records, data, selected, lines, n):
 
 def chart_part(i,n):
     chart=design(f"chart{i}.xml")
+    if i in (2,3):
+        for labels in chart.xpath("//*[local-name()='dLbls']"):
+            labels.getparent().remove(labels)
+    if i==3:
+        for ser in chart.xpath("//*[local-name()='scatterChart']/*[local-name()='ser']"):
+            if ser.find("{*}idx").get("val") in ("5","6"):
+                ser.getparent().remove(ser)
+        layout=chart.find(".//{*}manualLayout")
+        layout.find("{*}y").set("val","0.05")
+        layout.find("{*}h").set("val","0.82")
     for f in chart.xpath("//*[local-name()='f']"):
         f.text=re.sub(r'(\$)31\b',lambda m:m[1]+str(n+1),f.text)
         f.text=re.sub(r'(\$)211\b',lambda m:m[1]+str(7*n+1),f.text)
     return chart
+

@@ -27,10 +27,24 @@ def verify_v15(path, n, *, daily=False, line=None):
                         assert resolved in names, (name,target)
         assert sum(x.startswith("xl/slicerCaches/") and x.endswith(".xml") for x in names)==23
         assert sum(x.startswith("xl/pivotTables/") and x.endswith(".xml") for x in names)==6
-        assert sum(x.startswith("xl/charts/") and x.endswith(".xml") for x in names)==8
+        assert sum(x.startswith("xl/charts/") and x.endswith(".xml") for x in names)==(13 if daily else 8)
         page=E.fromstring(z.read(f"xl/worksheets/sheet{9 if daily else 8}.xml"))
         def val(addr,tag):
             return page.xpath(f"//*[local-name()='c' and @r='{addr}']/*[local-name()='{tag}']")
+        # Fixed cards, complete populations and explicitly counted tails.
+        for addr,ref in (("Q15","BW18"),("S15","BW19"),("U15","BW20"),("W15","BW21"),
+                         ("P16","BW25"),("P27","BW24")):
+            assert val(addr,"f")[0].text==ref
+        assert "Fuera de escala" in val("Q30","f")[0].text
+        assert "QUARTILE" in val("BF17","f")[0].text
+        assert "QUARTILE" in val("BF18","f")[0].text
+        for addr in ("BF21","BF22","BV2","BV17","DQ2","DQ17"):
+            assert "SUMPRODUCT" in val(addr,"f")[0].text
+        assert ">=$BF$15" in val("BV2","f")[0].text
+        assert "<=$BF$16" in val("BV17","f")[0].text
+        assert "STDEV(" in val("BF11","f")[0].text
+        assert set(("Q15:R16","S15:T16","U15:V16","W15:X16","Q30:X30")) <= {
+            m.get("ref") for m in page.xpath("//*[local-name()='mergeCell']")}
         assert val("A33","f")[0].text=="FB9"
         assert val("E35","f") and val("A45","f") and val("A47","f")
         assert f"$G${38*n+1}" in val("EL2","f")[0].text
@@ -89,6 +103,20 @@ def verify_v15(path, n, *, daily=False, line=None):
         drawing=E.fromstring(z.read("xl/drawings/drawing11.xml"))
         assert len(drawing.xpath("//*[local-name()='chart']"))==4
         assert len(drawing.xpath("//*[local-name()='slicer']"))==5
+        hist=E.fromstring(z.read("xl/charts/histogram.xml"))
+        assert not hist.xpath("//*[local-name()='dLbls']")
+        assert len(hist.xpath("//*[local-name()='scatterChart']/*[local-name()='ser']"))==3
+        assert len(hist.xpath("//*[local-name()='barChart']/*[local-name()='ser']"))==2
+        for i in range(1,5):
+            controls=E.fromstring(z.read(f"xl/slicers/slicer{i}.xml"))
+            assert all(c.get("style")=="EngicomGodzillaNavy" for c in controls)
+        dxfs=styles.xpath("//*[local-name()='dxfs' and namespace-uri()='http://schemas.microsoft.com/office/spreadsheetml/2009/9/main']")
+        assert len(dxfs)==1
+        state=styles.xpath("//*[local-name()='slicerStyleElement' and @type='selectedItemWithData']")[0]
+        fmt=dxfs[0][int(state.get("dxfId"))].find(".//{*}patternFill")
+        assert fmt.get("patternType")=="solid"
+        assert fmt.find("{*}fgColor").get("rgb")=="FF10C7EF"
+
         profile=E.fromstring(z.read("xl/charts/chart11.xml"))
         assert len(profile.xpath("//*[local-name()='scatterChart']/*[local-name()='ser']"))==11
         assert f"'Dashboard Apoyos'!$CU$2:$CU${capacity+1}" in [x.text for x in profile.xpath("//*[local-name()='f']")]
@@ -102,5 +130,6 @@ def verify_v15(path, n, *, daily=False, line=None):
 
 if __name__=="__main__":
     import sys
-    verify_v15(Path(sys.argv[1]),int(sys.argv[2]))
+    verify_v15(Path(sys.argv[1]),int(sys.argv[2]),daily="--daily" in sys.argv)
     print("V15 structural regression passed")
+

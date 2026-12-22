@@ -83,8 +83,8 @@ def test_sample():
             assert E.QName(dxf).namespace==S
             assert dxf.find("{*}font/{*}name").get("val")=="Arial"
             pattern=dxf.find("{*}fill/{*}patternFill")
-            assert pattern.get("patternType") is None
-            assert pattern.find("{*}fgColor") is None
+            assert pattern.get("patternType") == "solid"
+            assert pattern.find("{*}fgColor").get("rgb")==pattern.find("{*}bgColor").get("rgb")
             assert pattern.find("{*}bgColor") is not None
         selected=button_styles.find('{*}slicerStyleElement[@type="selectedItemWithData"]')
         unselected=button_styles.find('{*}slicerStyleElement[@type="unselectedItemWithData"]')
@@ -100,7 +100,7 @@ def test_sample():
             assert int(control.get("columnCount"))==APOYOS_SLICER_LAYOUT[j][2]
             assert int(control.get("rowHeight"))==APOYOS_SLICER_ROW_HEIGHT[j]
         for n in (2,3,4):
-            assert all(c.get("style")=="SlicerStyleLight1" for c in xml(f"slicers/slicer{n}"))
+            assert all(c.get("style")==APOYOS_SLICER_STYLE for c in xml(f"slicers/slicer{n}"))
         for n,positions in ((2,list(range(1,17))),):
             sheet=xml(f"worksheets/sheet{7+n}")
             start=32 if n==1 else 25
@@ -136,4 +136,5 @@ if __name__ == "__main__":
     test_limits()
     test_sample()
     print("OK Apoyos: statistics, source status, profile, distribution, Ppk")
+
 

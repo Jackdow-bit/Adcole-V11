@@ -486,7 +486,7 @@ def support_slicer_style(styles):
     ordinary = styles.find("{*}dxfs")
     table_styles = styles.find("{*}tableStyles")
     table = add(table_styles, "tableStyle", name=APOYOS_SLICER_STYLE,
-                pivot=0, table=0, count=2)
+                pivot=0, table=0, count=10)
     table_styles.set("count", str(len(table_styles)))
     # Excel consumes the extended DXF list before the named slicer styles.
     # Keep the standard x14 prefix on both extension elements and serialize
@@ -509,13 +509,14 @@ def support_slicer_style(styles):
         index = len(destination)
         item = add(destination, "dxf", S)
         font = add(item, "font")
-        add(font, "name", val="Arial")
         add(font, "b", val=int(bold))
-        add(font, "color", rgb="FF" + foreground)
         add(font, "sz", val=size)
-        # Table/slicer differential fills use the background-only form
-        # used by Excel-style custom slicers, not cell-XF solid patterns.
-        pattern = add(add(item, "fill"), "patternFill")
+        add(font, "color", rgb="FF" + foreground)
+        add(font, "name", val="Arial")
+        # Explicit solid foreground/background: Excel desktop failed to
+        # distinguish selected items with the previous background-only DXF.
+        pattern = add(add(item, "fill"), "patternFill", patternType="solid")
+        add(pattern, "fgColor", rgb="FF" + background)
         add(pattern, "bgColor", rgb="FF" + background)
         edges = add(item, "border")
         for side in ("left", "right", "top", "bottom"):
@@ -945,7 +946,8 @@ def integrate(base, filename):
                 page = build_page(page, styles, v15_records, data, selected, active_points, capacity)
                 write(ws,page)
                 # Preserve V15 native drawing and chart relationships.
-                draw = design("drawing.xml")
+                from v15_base import drawing_part
+                draw = drawing_part()
                 for i,path in ((3,"xl/charts/histogram.xml"),(4,"xl/charts/capability.xml"),(5,"xl/charts/direction.xml")):
                     content(path,"drawingml.chart")
                     link(drawing,"chart",path)
@@ -987,7 +989,7 @@ def integrate(base, filename):
                     cache=name,
                     caption=label,
                     rowHeight=APOYOS_SLICER_ROW_HEIGHT[j] if n == 1 else 215900,
-                    style=APOYOS_SLICER_STYLE if n == 1 else "SlicerStyleLight1",
+                    style=APOYOS_SLICER_STYLE,
                 )
                 if n == 1:
                     view.set("columnCount", str(APOYOS_SLICER_LAYOUT[j][2]))
@@ -1011,4 +1013,5 @@ def integrate(base, filename):
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()
+
 
