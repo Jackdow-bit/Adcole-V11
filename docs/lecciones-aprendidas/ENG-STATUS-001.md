@@ -122,3 +122,7 @@ Checkpoint privado anterior SHA256 b53fdc4641fbb6be0d6263ae1551df382a23d4aa31e52
 
 ## ENG-V15-UI-001 | 2026-12-22 | Publicación para QA
 Commit 0bb7578a9289525bc16d833d9c84ba214f6eed9b en feature/excel-native-pivot-dashboards, PR #1 head y cinco fuentes verificados. Usuario confirma que V15 base opera en Streamlit. Correcciones visuales de selectores e histograma con colas explícitas; pruebas sintéticas de 15/60 piezas y test_supports aprobados. Etiqueta visible ENG-V15-UI-001. Validación de Excel escritorio/Streamlit de esta nueva revisión pendiente. No liberar a Main ni producción. Véase LA-0018. No iniciar otras mejoras R3.
+
+
+## ENG-V15-SLICER-002 | 2026-12-22 | Corrección focalizada para QA
+Commit fa27fda9d125b11b5c3f51016c9db94dbbceabfe; cuatro archivos leídos y cotejados. Recuperación de paquete nativo de estilos V15 y regresión 15 piezas aprobada. Usuario reportó selección sin contraste en revisión anterior. Validar color en Excel de escritorio de nueva descarga identificada ENG-V15-SLICER-002. Solo segmentadores; no otras modificaciones funcionales. Véase LA-0019.
