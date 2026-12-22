@@ -165,6 +165,114 @@ jobs:
       - name: Save evidence
         if: always()
         uses: actions/upload-artifact@v4
+
+        excel-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install Open XML SDK
+        run: |
+          mkdir -p /tmp/nexus-excel
+          cd /tmp/nexus-excel
+          dotnet new console --framework net8.0
+          dotnet add package DocumentFormat.OpenXml --version 3.3.0
+
+      - name: Create Excel validator
+        run: |
+          cd /tmp/nexus-excel
+
+          cat > Program.cs <<'CS'
+          using DocumentFormat.OpenXml;
+          using DocumentFormat.OpenXml.Packaging;
+          using DocumentFormat.OpenXml.Spreadsheet;
+          using DocumentFormat.OpenXml.Validation;
+
+          static void CreateWorkbook(string path, bool invalid)
+          {
+              using var doc = SpreadsheetDocument.Create(
+                  path, SpreadsheetDocumentType.Workbook);
+
+              var wb = doc.AddWorkbookPart();
+              wb.Workbook = new Workbook();
+
+              var ws = wb.AddNewPart<WorksheetPart>();
+              ws.Worksheet = new Worksheet(new SheetData());
+
+              var sheets = wb.Workbook.AppendChild(new Sheets());
+
+              var sheet = new Sheet
+              {
+                  Id = wb.GetIdOfPart(ws),
+                  SheetId = 1U,
+                  Name = "NexusTest"
+              };
+
+              if (invalid)
+                  sheet.RemoveAttribute("name", "");
+
+              sheets.Append(sheet);
+              wb.Workbook.Save();
+          }
+
+          static int Validate(string path)
+          {
+              using var doc = SpreadsheetDocument.Open(path, false);
+
+              var validator = new OpenXmlValidator(
+                  FileFormatVersions.Office2019);
+
+              var errors = validator.Validate(doc).ToList();
+
+              foreach (var error in errors)
+              {
+                  Console.WriteLine($"ERROR: {error.Description}");
+                  Console.WriteLine($"PART: {error.Part?.Uri}");
+                  Console.WriteLine($"PATH: {error.Path?.XPath}");
+              }
+
+              Console.WriteLine($"TOTAL ERRORS: {errors.Count}");
+              return errors.Count;
+          }
+
+          if (args.Length == 1)
+          {
+              Environment.ExitCode = Validate(args[0]) == 0 ? 0 : 1;
+              return;
+          }
+
+          CreateWorkbook("valid.xlsx", false);
+          CreateWorkbook("invalid.xlsx", true);
+
+          Console.WriteLine("TEST 1: VALID WORKBOOK");
+          if (Validate("valid.xlsx") != 0)
+              throw new Exception("Valid workbook rejected");
+
+          Console.WriteLine("TEST 2: INVALID WORKBOOK");
+          if (Validate("invalid.xlsx") == 0)
+              throw new Exception("Invalid workbook accepted");
+
+          Console.WriteLine("NEXUS OPEN XML SDK: PASS");
+          CS
+
+      - name: Execute Excel validation
+        run: |
+          cd /tmp/nexus-excel
+          dotnet run | tee validation.txt
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Save Excel validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-openxml-evidence
+          path: /tmp/nexus-excel/validation.txt
+          retention-days: 7
         with:
           name: nexus-aider-evidence
           path: /tmp/nexus-evidence/
