@@ -23,14 +23,18 @@
     "production",
     "private workbooks"
   ],
-  "blocker": "Restricted Nexus task consumer verified for synthetic arithmetic; general Engicom programming adapter, isolated candidate execution, and native Excel verification are not certified.",
-  "next_action": "Implement and certify the general programming adapter, then execute R3 without resetting attempts or disclosing private data.",
+  "blocker": "Nexus has certified synthetic arithmetic and standalone Python function generation with isolated tests. Repository-level patch adapter, Engicom generator integration and native Excel verification remain missing.",
+  "next_action": "Certify repository patch adapter and then execute R3 from R2; maintain zero attempts until execution begins.",
   "output_ref": null,
   "evidence": [],
   "runner_dependency": {
     "commit": "1cac4ad02dda0070d577b3eb9cd7e058b28d8821",
     "verification_run": 51167077844,
     "result_commit": "54258ceae6e8029662b2842f0a31b95889ddd81a",
-    "scope": "synthetic arithmetic only; not R3 execution"
+    "scope": "synthetic arithmetic and standalone Python functions; not R3 execution",
+    "code_adapter_commit": "2bf841d554469e63a80d66166eedcd0a6c05656f",
+    "code_verification_run": 51168066511,
+    "code_result_commit": "74e1b17e72fa8947089898bcd641eced28c1e5d6",
+    "reviewed_source_commit": "12a19ef2f98b195522b7a821b1d1fd49db8d5ec6"
   }
 }
