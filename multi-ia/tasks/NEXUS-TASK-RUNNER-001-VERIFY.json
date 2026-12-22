@@ -9,9 +9,22 @@
   "kind": "expression",
   "operation": "ratio",
   "provider": "openrouter",
-  "status": "running",
-  "revision": 1,
+  "status": "passed",
+  "revision": 2,
   "attempts": 1,
-  "evidence": [],
+  "evidence": [
+    {
+      "attempt": 1,
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "cost_usd": 0,
+      "candidate_sha256": "d917a549d3f308d8cffd5d848fcffa8c4dd09e72096cd43a8b7914da8505b4b4",
+      "cases_passed": 6,
+      "expression": "a / b",
+      "outcome": "passed",
+      "run": "51167077844",
+      "runner_commit": "1cac4ad02dda0070d577b3eb9cd7e058b28d8821"
+    }
+  ],
   "source_commit": "1079e6a4661daa25fc21de5d1319d6b0931b4736"
 }
