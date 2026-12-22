@@ -161,12 +161,16 @@ jobs:
             /tmp/nexus-aider/calculator.py
 
           echo "NEXUS-AIDER-001 VALIDATED"
-
+  
       - name: Save evidence
         if: always()
         uses: actions/upload-artifact@v4
+        with:
+          name: nexus-aider-evidence
+          path: /tmp/nexus-evidence/
+          retention-days: 7
 
-        excel-validation:
+  excel-validation:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
