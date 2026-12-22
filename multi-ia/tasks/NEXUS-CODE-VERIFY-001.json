@@ -9,17 +9,108 @@
   "kind": "python_function",
   "operation": "solve",
   "provider": "openrouter",
-  "status": "queued",
-  "revision": 0,
-  "attempts": 0,
+  "status": "running",
+  "revision": 1,
+  "attempts": 1,
   "evidence": [],
   "source_commit": "9888e2a358e2dd2d789f8ed0dcd0c7896e59dc8e",
   "description": "Given a JSON list of synthetic records with id and marked boolean, count unique ids, unique ids with any marked true, and unmarked unique ids. Return object with keys total, marked, unmarked. Repeated ids are counted once, marked wins. Empty list returns zero counts.",
   "cases": [
-    {"input":[{"id":"A","marked":false},{"id":"A","marked":true},{"id":"B","marked":false}],"expected":{"total":2,"marked":1,"unmarked":1}},
-    {"input":[],"expected":{"total":0,"marked":0,"unmarked":0}},
-    {"input":[{"id":"X","marked":true},{"id":"Y","marked":true},{"id":"X","marked":false}],"expected":{"total":2,"marked":2,"unmarked":0}},
-    {"input":[{"id":1,"marked":false},{"id":2,"marked":false},{"id":1,"marked":false}],"expected":{"total":2,"marked":0,"unmarked":2}},
-    {"input":[{"id":"C","marked":true},{"id":"C","marked":true},{"id":"D","marked":true},{"id":"E","marked":false}],"expected":{"total":3,"marked":2,"unmarked":1}}
+    {
+      "input": [
+        {
+          "id": "A",
+          "marked": false
+        },
+        {
+          "id": "A",
+          "marked": true
+        },
+        {
+          "id": "B",
+          "marked": false
+        }
+      ],
+      "expected": {
+        "total": 2,
+        "marked": 1,
+        "unmarked": 1
+      }
+    },
+    {
+      "input": [],
+      "expected": {
+        "total": 0,
+        "marked": 0,
+        "unmarked": 0
+      }
+    },
+    {
+      "input": [
+        {
+          "id": "X",
+          "marked": true
+        },
+        {
+          "id": "Y",
+          "marked": true
+        },
+        {
+          "id": "X",
+          "marked": false
+        }
+      ],
+      "expected": {
+        "total": 2,
+        "marked": 2,
+        "unmarked": 0
+      }
+    },
+    {
+      "input": [
+        {
+          "id": 1,
+          "marked": false
+        },
+        {
+          "id": 2,
+          "marked": false
+        },
+        {
+          "id": 1,
+          "marked": false
+        }
+      ],
+      "expected": {
+        "total": 2,
+        "marked": 0,
+        "unmarked": 2
+      }
+    },
+    {
+      "input": [
+        {
+          "id": "C",
+          "marked": true
+        },
+        {
+          "id": "C",
+          "marked": true
+        },
+        {
+          "id": "D",
+          "marked": true
+        },
+        {
+          "id": "E",
+          "marked": false
+        }
+      ],
+      "expected": {
+        "total": 3,
+        "marked": 2,
+        "unmarked": 1
+      }
+    }
   ]
 }
