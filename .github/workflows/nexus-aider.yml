@@ -26,7 +26,7 @@ jobs:
 
       - name: Install Aider
         run: |
-          pip install aider-chat
+          pip install aider-chat==0.86.2
           aider --version
 
       - name: Verify free model
@@ -62,41 +62,110 @@ jobs:
       - name: Prepare synthetic program
         run: |
           mkdir -p /tmp/nexus-aider
-          cd /tmp/nexus-aider
-          printf 'def add(a, b):\n    return a - b\n' > calculator.py
+          mkdir -p /tmp/nexus-evidence
 
-      - name: Aider correction
+          cd /tmp/nexus-aider
+
+          cat > calculator.py <<'PY'
+          def add(a, b):
+              return a - b
+
+          def multiply(a, b):
+              return a + b
+
+          def difference(a, b):
+              return a + b
+          PY
+
+          cat > /tmp/validate_nexus.py <<'PY'
+          import ast
+          import sys
+          from pathlib import Path
+
+          expected = ast.parse("""
+          def add(a, b):
+              return a + b
+
+          def multiply(a, b):
+              return a * b
+
+          def difference(a, b):
+              return a - b
+          """)
+
+          try:
+              actual = ast.parse(
+                  Path(sys.argv[1]).read_text()
+              )
+
+              if ast.dump(actual) != ast.dump(expected):
+                  raise ValueError("AST mismatch")
+
+          except Exception as exc:
+              print("FAIL:", type(exc).__name__)
+              sys.exit(1)
+
+          print("PASS: all three functions")
+          PY
+
+      - name: Automatic correction
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           cd /tmp/nexus-aider
 
-          aider \
-            --model "$AIDER_MODEL" \
-            --no-git \
-            --no-auto-commits \
-            --no-auto-test \
-            --no-auto-lint \
-            --no-analytics \
-            --yes-always \
-            --message "Fix add(a,b) to return the sum. Modify only calculator.py." \
-            calculator.py
+          for attempt in 1 2 3; do
 
-      - name: Independent validation
+            echo "NEXUS ATTEMPT $attempt"
+
+            if ! timeout 120 aider \
+              --model "$AIDER_MODEL" \
+              --no-git \
+              --no-auto-commits \
+              --no-auto-test \
+              --no-auto-lint \
+              --no-analytics \
+              --yes-always \
+              --message "Fix add, multiply and difference. Use only a+b, a*b and a-b respectively. Keep function names, arguments and order. Modify only calculator.py." \
+              calculator.py; then
+
+              echo "Provider or agent failure"
+              echo "STOPPED attempt=$attempt" \
+                >> /tmp/nexus-evidence/results.txt
+              exit 1
+            fi
+
+            if python /tmp/validate_nexus.py calculator.py; then
+
+              echo "PASS attempt=$attempt" \
+                >> /tmp/nexus-evidence/results.txt
+
+              echo "NEXUS CORRECTION APPROVED"
+              exit 0
+
+            else
+
+              echo "FAIL attempt=$attempt" \
+                >> /tmp/nexus-evidence/results.txt
+
+            fi
+
+          done
+
+          echo "STOP: MAXIMUM ATTEMPTS REACHED"
+          exit 1
+
+      - name: Final independent validation
         run: |
-          cd /tmp/nexus-aider
-          python - <<'PY'
-          import ast
-          from pathlib import Path
+          python /tmp/validate_nexus.py \
+            /tmp/nexus-aider/calculator.py
 
-          tree = ast.parse(Path("calculator.py").read_text())
+          echo "NEXUS-AIDER-001 VALIDATED"
 
-          expected = ast.parse(
-              "def add(a, b):\n    return a + b\n"
-          )
-
-          assert ast.dump(tree) == ast.dump(expected), \
-              "Correction not validated"
-
-          print("NEXUS-AIDER-001: CORRECTION PASS")
-          PY
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-aider-evidence
+          path: /tmp/nexus-evidence/
+          retention-days: 7
