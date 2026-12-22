@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "task_id": "NEXUS-TASK-RUNNER-001-VERIFY",
+  "project_id": "Nexus",
+  "classification": "synthetic",
+  "budget_mxn": 0,
+  "max_attempts": 3,
+  "target_branch": "feature/multi-ai-pilot",
+  "kind": "expression",
+  "operation": "ratio",
+  "provider": "openrouter",
+  "status": "queued",
+  "revision": 0,
+  "attempts": 0,
+  "evidence": [],
+  "source_commit": "1079e6a4661daa25fc21de5d1319d6b0931b4736"
+}

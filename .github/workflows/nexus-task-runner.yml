@@ -1,0 +1,40 @@
+name: Nexus Task Runner
+on:
+  push:
+    branches: [feature/multi-ai-pilot]
+    paths: ['multi-ia/tasks/*.json', 'multi-ia/nexus_runner.py', '.github/workflows/nexus-task-runner.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nexus-task-runner
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s multi-ia -p 'test_nexus_runner.py' -v
+  consume:
+    needs: test
+    if: github.ref == 'refs/heads/feature/multi-ai-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: feature/multi-ai-pilot
+      - run: |
+          git config user.name 'nexus-runner[bot]'
+          git config user.email 'nexus-runner[bot]@users.noreply.github.com'
+          python -m unittest discover -s multi-ia -p 'test_nexus_runner.py' -v
+      - name: Consume authorized typed tasks
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NEXUS_GEMINI_FREE_CONFIRMED: ${{ vars.NEXUS_GEMINI_FREE_CONFIRMED }}
+        run: python multi-ia/nexus_runner.py
