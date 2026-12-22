@@ -477,74 +477,55 @@ def compact_support_slicer(shape, field):
 
 
 def support_slicer_style(styles):
-    """Native, named Excel slicer style (MS-XLSX 2.3.2.4).
+    """Transplant the native V15 slicer-style package, not a synthetic DXF.
 
-    Whole-slicer and header formatting reference ordinary SpreadsheetML
-    dxfs; button-state formatting references the x14 dxfs extension.
-    Append after all conditional formats so existing dxf IDs stay stable.
+    The desktop-tested design includes the exact Excel extension URIs,
+    namespaces, style identities, and extended-DXF index mapping. Only
+    ordinary DXF references must be remapped into the generated workbook.
+    Do not replace cell styles or touch the slicer/pivot caches.
     """
-    ordinary = styles.find("{*}dxfs")
-    table_styles = styles.find("{*}tableStyles")
-    table = add(table_styles, "tableStyle", name=APOYOS_SLICER_STYLE,
-                pivot=0, table=0, count=10)
+    template = E.parse(str(Path(__file__).with_name("v15_design") / "styles.xml")).getroot()
+    nsmap = {**styles.nsmap, **template.nsmap}
+    native = E.Element(styles.tag, nsmap=nsmap)
+    native.attrib.update(styles.attrib)
+    mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    ignorable = "{" + mc + "}Ignorable"
+    native.set(ignorable, " ".join(dict.fromkeys(
+        (styles.get(ignorable, "") + " " + template.get(ignorable, "")).split()
+    )))
+    for child in styles:
+        native.append(deepcopy(child))
+
+    ordinary = native.find("{" + S + "}dxfs")
+    original_dxfs = template.find("{" + S + "}dxfs")
+    table_styles = native.find("{" + S + "}tableStyles")
+    for source in template.find("{" + S + "}tableStyles"):
+        table = deepcopy(source)
+        # The native tableStyle count includes the eight x14 state elements.
+        previous = next((t for t in table_styles if t.get("name") == table.get("name")), None)
+        if previous is not None:
+            table_styles.remove(previous)
+        for element in table:
+            original_id = int(element.get("dxfId"))
+            element.set("dxfId", str(len(ordinary)))
+            ordinary.append(deepcopy(original_dxfs[original_id]))
+        table_styles.append(table)
+    ordinary.set("count", str(len(ordinary)))
     table_styles.set("count", str(len(table_styles)))
-    # Excel consumes the extended DXF list before the named slicer styles.
-    # Keep the standard x14 prefix on both extension elements and serialize
-    # the DXF extension first (the previous reverse order lost item colors).
-    ext_list = styles.find("{*}extLst")
+
+    # Preserve the complete native extension payload and ordinal indices,
+    # including the exact URI spelling used by Excel itself.
+    ext_list = native.find("{" + S + "}extLst")
     if ext_list is None:
-        ext_list = add(styles, "extLst")
-    dxf_ext = E.SubElement(ext_list, "{" + S + "}ext",
-                           uri="{46F421CA-312F-682F-3DD2-61675219B42D}",
-                           nsmap={"x14": X})
-    extended = add(dxf_ext, "dxfs", X, count=0)
-    style_ext = E.SubElement(ext_list, "{" + S + "}ext",
-                             uri="{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}",
-                             nsmap={"x14": X})
-    slicer_styles = add(style_ext, "slicerStyles", X, defaultSlicerStyle="SlicerStyleLight1")
-    custom = add(slicer_styles, "slicerStyle", name=APOYOS_SLICER_STYLE)
-    button_styles = add(custom, "slicerStyleElements")
-
-    def dxf(destination, background, foreground, border, bold=False, size=11):
-        index = len(destination)
-        item = add(destination, "dxf", S)
-        font = add(item, "font")
-        add(font, "b", val=int(bold))
-        add(font, "sz", val=size)
-        add(font, "color", rgb="FF" + foreground)
-        add(font, "name", val="Arial")
-        # Explicit solid foreground/background: Excel desktop failed to
-        # distinguish selected items with the previous background-only DXF.
-        pattern = add(add(item, "fill"), "patternFill", patternType="solid")
-        add(pattern, "fgColor", rgb="FF" + background)
-        add(pattern, "bgColor", rgb="FF" + background)
-        edges = add(item, "border")
-        for side in ("left", "right", "top", "bottom"):
-            add(add(edges, side, style="thin"), "color", rgb="FF" + border)
-        destination.set("count", str(len(destination)))
-        return index
-
-    for kind, bg, fg, edge, bold, size in (
-        ("wholeTable", "142D43", "F1F7FE", "6388A5", False, 11),
-        ("headerRow", "142D43", "FFFFFF", "6388A5", True, 11),
-    ):
-        add(table, "tableStyleElement", type=kind,
-            dxfId=dxf(ordinary, bg, fg, edge, bold, size))
-
-    # Distinguish selection, availability and hover; no red/green quality
-    # colors are used here because this is a selection state, not NOK/OK.
-    for kind, bg, fg, edge, bold in (
-        ("unselectedItemWithData", "365D78", "FFFFFF", "6388A5", False),
-        ("selectedItemWithData", APOYOS_SLICER_ACTIVE, "071B2A", "5EDFF8", True),
-        ("unselectedItemWithNoData", "263F53", "93A8B9", "426077", False),
-        ("selectedItemWithNoData", "146E91", "E4F6FC", "53B6D0", True),
-        ("hoveredUnselectedItemWithData", "477694", "FFFFFF", "88C9E6", False),
-        ("hoveredSelectedItemWithData", "55D9F5", "071B2A", "A0EDFA", True),
-        ("hoveredUnselectedItemWithNoData", "34536B", "BACAD6", "6388A5", False),
-        ("hoveredSelectedItemWithNoData", "2085A6", "FFFFFF", "69C8DF", True),
-    ):
-        add(button_styles, "slicerStyleElement", type=kind,
-            dxfId=dxf(extended, bg, fg, edge, bold))
+        ext_list = add(native, "extLst")
+    source_ext = template.find("{" + S + "}extLst")
+    template_uris = {e.get("uri").lower() for e in source_ext}
+    for e in list(ext_list):
+        if e.get("uri", "").lower() in template_uris:
+            ext_list.remove(e)
+    for e in source_ext:
+        ext_list.append(deepcopy(e))
+    return native
 
 
 def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
@@ -1009,7 +990,7 @@ def integrate(base, filename):
                 draw.append(shape)
             write(controls, design("slicers.xml") if n==1 else panel)
             write(drawing, draw)
-        support_slicer_style(styles)
+        parts["xl/styles.xml"] = support_slicer_style(styles)
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()

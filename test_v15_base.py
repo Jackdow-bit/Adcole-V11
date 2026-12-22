@@ -114,8 +114,9 @@ def verify_v15(path, n, *, daily=False, line=None):
         assert len(dxfs)==1
         state=styles.xpath("//*[local-name()='slicerStyleElement' and @type='selectedItemWithData']")[0]
         fmt=dxfs[0][int(state.get("dxfId"))].find(".//{*}patternFill")
-        assert fmt.get("patternType")=="solid"
-        assert fmt.find("{*}fgColor").get("rgb")=="FF10C7EF"
+        assert fmt.get("patternType") is None
+        assert fmt.find("{*}bgColor").get("rgb")=="FF10C7EF"
+        assert dxfs[0].getparent().get("uri")=="{46F421CA-312F-682f-3DD2-61675219B42D}"
 
         profile=E.fromstring(z.read("xl/charts/chart11.xml"))
         assert len(profile.xpath("//*[local-name()='scatterChart']/*[local-name()='ser']"))==11

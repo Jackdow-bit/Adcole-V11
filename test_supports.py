@@ -74,7 +74,8 @@ def test_sample():
         # Excel-generated custom-style extension ordering.
         assert extended.getparent().getnext() is custom.getparent().getparent()
         assert extended.prefix==custom.prefix=="x14"
-        assert len(button_styles)==len(extended)==int(extended.get("count"))==8
+        assert len(button_styles)==8
+        assert len(extended)==int(extended.get("count"))==16
         assert len(base_dxfs)==int(base_dxfs.get("count"))
         for element in table:
             assert 0<=int(element.get("dxfId"))<len(base_dxfs)
@@ -83,9 +84,17 @@ def test_sample():
             assert E.QName(dxf).namespace==S
             assert dxf.find("{*}font/{*}name").get("val")=="Arial"
             pattern=dxf.find("{*}fill/{*}patternFill")
-            assert pattern.get("patternType") == "solid"
-            assert pattern.find("{*}fgColor").get("rgb")==pattern.find("{*}bgColor").get("rgb")
+            assert pattern.get("patternType") is None
+            assert pattern.find("{*}fgColor") is None
             assert pattern.find("{*}bgColor") is not None
+        reference=E.parse(str(Path(__file__).with_name("v15_design")/"styles.xml")).getroot()
+        def structure(node):
+            return (node.tag, dict(node.attrib), node.text, [structure(c) for c in node])
+        assert structure(styles.find("{*}extLst"))==structure(reference.find("{*}extLst"))
+        native_table=reference.find(f'{{*}}tableStyles/{{*}}tableStyle[@name="{APOYOS_SLICER_STYLE}"]')
+        assert table.attrib==native_table.attrib
+        for dst,src in zip(table,native_table):
+            assert structure(base_dxfs[int(dst.get("dxfId"))]) == structure(reference.find("{*}dxfs")[int(src.get("dxfId"))])
         selected=button_styles.find('{*}slicerStyleElement[@type="selectedItemWithData"]')
         unselected=button_styles.find('{*}slicerStyleElement[@type="unselectedItemWithData"]')
         active=extended[int(selected.get("dxfId"))]
