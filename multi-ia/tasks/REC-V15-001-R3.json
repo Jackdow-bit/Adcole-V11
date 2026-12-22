@@ -23,8 +23,14 @@
     "production",
     "private workbooks"
   ],
-  "blocker": "Existing workflows are fixed synthetic pilots; no generic task consumer or remote editing runner verified. Connector has no workflow dispatch action.",
-  "next_action": "Implement or connect authorized task runner before execution; do not send private data to providers",
+  "blocker": "Restricted Nexus task consumer verified for synthetic arithmetic; general Engicom programming adapter, isolated candidate execution, and native Excel verification are not certified.",
+  "next_action": "Implement and certify the general programming adapter, then execute R3 without resetting attempts or disclosing private data.",
   "output_ref": null,
-  "evidence": []
+  "evidence": [],
+  "runner_dependency": {
+    "commit": "1cac4ad02dda0070d577b3eb9cd7e058b28d8821",
+    "verification_run": 51167077844,
+    "result_commit": "54258ceae6e8029662b2842f0a31b95889ddd81a",
+    "scope": "synthetic arithmetic only; not R3 execution"
+  }
 }
