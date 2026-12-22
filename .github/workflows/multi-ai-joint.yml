@@ -33,7 +33,7 @@ jobs:
               data=request("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",{"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"},{"contents":[{"parts":[{"text":task}]}]})
               return "".join(p.get("text","") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
           def router(task):
-              data=request("https://openrouter.ai/api/v1/chat/completions",{"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"},{"model":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","messages":[{"role":"user","content":task}],"max_tokens":1024,"provider":{"allow_fallbacks":false,"max_price":{"prompt":0,"completion":0}}})
+              data=request("https://openrouter.ai/api/v1/chat/completions",{"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"},{"model":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","messages":[{"role":"user","content":task}],"max_tokens":1024,"provider":{"allow_fallbacks":False,"max_price":{"prompt":0,"completion":0}}})
               if data.get("usage",{}).get("cost")!=0:
                   raise SystemExit("Zero cost not confirmed")
               return data["choices"][0]["message"]["content"]
