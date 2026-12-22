@@ -101,7 +101,7 @@ def test_sample():
             assert int(control.get("rowHeight"))==APOYOS_SLICER_ROW_HEIGHT[j]
         for n in (2,3,4):
             assert all(c.get("style")=="SlicerStyleLight1" for c in xml(f"slicers/slicer{n}"))
-        for n,positions in ((1,APOYO_IDS),(2,list(range(1,17)))):
+        for n,positions in ((2,list(range(1,17))),):
             sheet=xml(f"worksheets/sheet{7+n}")
             start=32 if n==1 else 25
             with z.open(f"xl/worksheets/sheet{n}.xml") as stream:
@@ -125,75 +125,10 @@ def test_sample():
             assert helper.get("cacheId")==str(n)
             assert helper.find("{*}dataFields")[0].get("subtotal")=="count"
             assert helper.find("{*}dataFields")[0].get("fld")=="8"
-        sheet=xml("worksheets/sheet8")
-        assert all(sheet.find(f'.//{{*}}row[@r="{r}"]').get("ht")=="9" for r in range(3,11))
-        assert all(sheet.find(f'.//{{*}}row[@r="{r}"]').get("ht")=="34" for r in (1,2))
-        with z.open("xl/worksheets/sheet1.xml") as stream:
-            detail=list(rows(stream))[1:]
-        lot=Lot()
-        for record in detail: lot.observe(record)
-        ranking=lot.ranking()[:8]
-        bars=xml("charts/capability")
-        assert bars.findtext(".//{*}barChart/{*}ser/{*}val/{*}numRef/{*}f").endswith("$AD$15:$AD$22")
-        for i,row in enumerate(ranking,15):
-            val=sheet.find(f'.//{{*}}c[@r="AD{i}"]').findtext("{*}v")
-            assert isclose(float(val),row[-1])
-        assert [float(pt[0].text) for pt in bars.findall(".//{*}lineChart/{*}ser/{*}val//{*}pt")]==[1.33]*8
-        hist=xml("charts/histogram")
-        freq=[float(pt[0].text) for pt in hist.findall(".//{*}barChart/{*}ser/{*}val//{*}pt")]
-        initial=[(r[1],r[4],r[6],r[10],r[9]) for r in detail if r[5]==detail[0][5]]
-        assert sum(freq)==len(initial)
-        direction=xml("charts/direction")
-        actual=[int(pt[0].text) for pt in direction.findall(".//{*}barChart/{*}ser/{*}val//{*}pt")]
-        assert actual==[sum(x is not None and hi is not None and x>hi for _,_,x,hi,lo in initial),
-                        sum(x is not None and lo is not None and x<lo for _,_,x,hi,lo in initial)]
-        assert hist.findtext(".//{*}barChart/{*}ser/{*}val/{*}numRef/{*}f").endswith("$AM$25:$AM$40")
-        assert len({c.get("r") for c in sheet.findall(".//{*}c")})==len(sheet.findall(".//{*}c"))
-        # Native drawings must fit the executive canvas and never overlap.
-        drawing=xml("drawings/drawing11")
-        rects=[]
-        native_header=[]
-        for anchor in drawing:
-            start,end=anchor[0],anchor[1]
-            x,y=int(start[0].text),int(start[2].text)
-            x2,y2=int(end[0].text),int(end[2].text)
-            assert 0<=x<x2<=24 and 0<=y<y2<=50
-            if anchor.find("{*}pic") is not None:
-                assert (x,y,x2,y2)==(0,0,24,2)
-                assert anchor.find(".//{*}blip") is not None
-                native_header.append("image")
-                continue
-            if anchor.find("{*}sp") is not None:
-                assert (x,y,x2,y2)==(4,1,7,2)
-                assert anchor.find(".//{*}cNvSpPr").get("txBox")=="1"
-                timestamp=anchor.findtext(".//{*}txBody/{*}p/{*}r/{*}t")
-                assert timestamp in "".join(sheet.find('.//{*}c[@r="A2"]').itertext())
-                pr=anchor.find(".//{*}txBody/{*}p/{*}r/{*}rPr")
-                assert (pr.get("sz"),pr.get("b"))==("1100","0")
-                assert pr.find(".//{*}srgbClr").get("val")=="C6D7E6"
-                assert pr.find("{*}latin").get("typeface")=="Arial"
-                native_header.append("date")
-                continue
-            slicer=anchor.find(".//{*}slicer")
-            if slicer is not None:
-                j=int(slicer.get("name").rsplit("_",1)[1])
-                col,w,_=APOYOS_SLICER_LAYOUT[j]
-                assert (x,y,x2,y2)==(col,2,col+w-1,9)
-                assert (start[1].text,end[1].text)==("38100","523875")
-                assert (start[3].text,end[3].text)==("28575","76200")
-            for a,b,c,d in rects:
-                assert x2<=a or c<=x or y2<=b or d<=y
-            rects.append((x,y,x2,y2))
-        assert len(rects)==9 # 5 slicers + 4 editable charts
-        assert native_header==["image","date"]
-        header=sheet.find('.//{*}c[@r="A2"]')
-        label="".join(header.itertext())
-        assert "ANÁLISIS DIMENSIONAL" in label and "REPORTE ADCOLE · GENERADO" in label
-        assert "INTELIGENCIA DIMENSIONAL" not in label
-        assert "01 / APOYOS" not in "".join(sheet.find('.//{*}row[@r="1"]').itertext())
-
-        assert len(hist.findall(".//{*}scatterChart/{*}ser"))==2
-        assert len(xml("charts/chart11").findall(".//{*}lineChart/{*}ser"))==4
+        # V15 replaces the old Apoyos charts. The independent V15 checks
+        # cover their population, formula ranges, capacity and native objects.
+        from test_v15_base import verify_v15
+        verify_v15(BytesIO(book),15)
         assert histogram_data([(1,"A",5,10,0),(2,"B",6,9,1)])[3:5]==(None,None)
 
 

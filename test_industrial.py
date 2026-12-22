@@ -114,8 +114,8 @@ def verify_connections(z):
         assert set(rels.values()) == expected_rels
         graphs = [("chart", f"xl/charts/chart{n+10}.xml")]
         if n == 1:
-            graphs.append(("chart", "xl/charts/capability.xml"))
             graphs.append(("chart", "xl/charts/histogram.xml"))
+            graphs.append(("chart", "xl/charts/capability.xml"))
             graphs.append(("chart", "xl/charts/direction.xml"))
             graphs.append(("image", "xl/media/engicom_header_apoyos.jpg"))
         assert list(links(drawing).values()) == graphs
@@ -233,7 +233,7 @@ def verify(path, pieces):
                     assert [shared[j][k] for k in indices] == (
                         points if j == axis else list(pieces)
                     )
-                if j in dimensions:
+                if j in dimensions or (n==1 and j==2):
                     active = [k for k, x in zip(indices, items) if x.get("s") == "1"]
                     visible = [
                         int(x.get("x"))
@@ -267,29 +267,35 @@ def verify(path, pieces):
                     seen.add(group)
                     if all(r[j] == v for j, v in selected.items()):
                         initial.append((r[1], r[axis], r[6], r[10], r[9]))
+            initial_pieces=[i for i in pieces if n!=1 or backend.SCOPES[1+(i-1)%2]==selected[2]]
             assert [(x[0], x[1]) for x in initial] == [
-                (i, k) for i in pieces for k in points
+                (i, k) for i in initial_pieces for k in points
             ]
             chart = xml(f"charts/chart{n+10}")
             if n != 1:
                 assert chart.findtext("{*}pivotSource/{*}name").endswith(
                     wb.find("{*}sheets")[sheet_base - 1 + n].get("name") + "!" + p.get("name")
                 )
-            series = chart.findall(".//{*}lineChart/{*}ser")
-            assert len(series) == (4 if n == 1 else 3)
-            if n != 1:
-                check_labels(series, pieces, points)
+            if n==1:
+                assert chart.find("{*}pivotSource") is None
+                series=chart.findall(".//{*}scatterChart/{*}ser")
+                assert len(series)==11
+                page=xml(f"worksheets/sheet{sheet_base+n}")
+                for row_index,expected_row in enumerate(initial,55):
+                    values=[]
+                    for col in "ABCDE":
+                        c=page.find(f'.//{{*}}c[@r="{col}{row_index}"]')
+                        value=c.findtext("{*}v")
+                        values.append(float(value) if value is not None else c.findtext("{*}is/{*}t"))
+                    assert values==list(expected_row), (values,expected_row)
+                assert page.find('.//{*}c[@r="BF4"]/{*}f').text==f"COUNT(C55:C{54+7*max(30,len(pieces))})"
             else:
-                for ser in series:
-                    assert [pt[0].text for pt in ser.findall("{*}cat//{*}pt")] == [f"{int(i)} / {k}" for i in pieces for k in points]
-                expected_red=[(i,v[2]) for i,v in enumerate(initial) if v[2] is not None and ((v[3] is not None and v[2]>v[3]) or (v[4] is not None and v[2]<v[4]))]
-                assert [(int(x.get("idx")),float(x[0].text)) for x in series[3].findall("{*}val//{*}pt")]==expected_red
-            for k, ser in enumerate(series[:3], 2):
-                values = ser.findall("{*}val//{*}pt")
-                assert [(int(x.get("idx")), float(x[0].text)) for x in values] == [
-                    (i, v[k]) for i, v in enumerate(initial) if v[k] is not None
-                ]
-            del chart, series, values, ser, p
+                series = chart.findall(".//{*}lineChart/{*}ser")
+                assert len(series)==3
+                check_labels(series,pieces,points)
+                for k, ser in enumerate(series,2):
+                    values=ser.findall("{*}val//{*}pt")
+                    assert [(int(x.get("idx")),float(x[0].text)) for x in values]==[(i,v[k]) for i,v in enumerate(initial) if v[k] is not None]
         assert len(used) == len(caches) == 23
         assert total == len(pieces) * 398
         with z.open("xl/worksheets/sheet5.xml") as stream:

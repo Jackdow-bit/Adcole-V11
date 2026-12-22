@@ -97,8 +97,11 @@ def verify(base, native, n):
             else:
                 assert chart.find("{*}pivotSource") is None
             series = chart.findall(".//{*}lineChart/{*}ser")
-            assert len(series) == (4 if i == 1 else 3)
-            assert len(series[2].findall("{*}val//{*}pt")) == (0 if i >= 3 else 2 * n)
+            if i==1:
+                assert len(chart.findall(".//{*}scatterChart/{*}ser"))==11
+            else:
+                assert len(series)==3
+                assert len(series[2].findall("{*}val//{*}pt")) == (0 if i >= 3 else 2 * n)
             panel = xml(f"slicers/slicer{i}")
             assert len(panel) == (5 if i == 1 else 6)
             draw = xml(f"drawings/drawing{i+10}")
