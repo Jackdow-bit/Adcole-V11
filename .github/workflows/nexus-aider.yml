@@ -277,7 +277,10 @@ jobs:
           name: nexus-openxml-evidence
           path: /tmp/nexus-excel/validation.txt
           retention-days: 7
+       - name: Save Excel validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: nexus-aider-evidence
-          path: /tmp/nexus-evidence/
+          name: nexus-openxml-evidence
+          path: /tmp/nexus-excel/validation.txt
           retention-days: 7
