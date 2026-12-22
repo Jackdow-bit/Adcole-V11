@@ -61,3 +61,19 @@ class ExcelTests(unittest.TestCase):
             self.assertEqual(r["changed"],["xl/worksheets/sheet1.xml"])
             with self.assertRaises(ValueError):
                 replace_parts(src,Path(d)/"bad.xlsx",{"xl/slicerCaches/slicerCache1.xml":b"<y/>"},["xl/slicerCaches/slicerCache1.xml"])
+
+class CodeTests(unittest.TestCase):
+    def test_code_review(self):
+        from nexus_code import review,CodePolicyError
+        self.assertIn("def solve",review("def solve(value):\n return sorted(value)"))
+        for src in ("import os\ndef solve(value): return value",
+                    "def solve(value): return open('x').read()",
+                    "def solve(value): return value.__class__",
+                    "print('x')\ndef solve(value): return value"):
+            with self.assertRaises(CodePolicyError):
+                review(src)
+    def test_code_contract(self):
+        t=task();t.update(kind="python_function",operation="solve",provider="openrouter",
+            description="Return sorted unique inputs",cases=[{"input":[2,1,2],"expected":[1,2]},
+                {"input":[],"expected":[]},{"input":[4,3],"expected":[3,4]}])
+        validate(t,Path("TEST-001.json"))

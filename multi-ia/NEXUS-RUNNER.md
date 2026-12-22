@@ -35,3 +35,15 @@ authorized rerun, no reset); Nexus Audita (compare evidence and independent test
 Nexus LA (append verified evidence to manual); Nexus Diagnóstico (review jobs); Nexus Proveedores
 (check free model catalog, account restrictions and run evidence). Command conventions are not
 installed global tools. See IA-KB-001, IA-LA-020.
+
+## Python function adapter
+Use NEXUS-CODE-VERIFY-001.json as an example of the typed python_function contract.
+The coordinator specifies a public synthetic description and 3–20 independently authored
+JSON acceptance cases. Expected outputs are withheld from the provider. Generated solve(value)
+source undergoes a static restriction gate and execution inside a per-case Docker container
+with no network, read-only filesystem/mount, no repository files, no provider secrets, nonroot,
+and bounded resources. The host checks exact JSON output; validated candidate is an Actions
+artifact for 7 days, not executable source on the branch. Artifact delivery is confirmed
+separately from the persisted test status. This supports standalone synthetic function
+generation, not arbitrary repository patches, Engicom integration or unrestricted agents.
+Never supply proprietary data in a task description or test cases.

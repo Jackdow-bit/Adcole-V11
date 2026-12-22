@@ -11,6 +11,7 @@ import subprocess
 import urllib.request
 import urllib.error
 from checkpoints import Checkpoints
+from nexus_code import validate_spec, prompt_for, audit_code, CodePolicyError
 
 BRANCH = "feature/multi-ai-pilot"
 TASKS = Path("multi-ia/tasks")
@@ -19,7 +20,7 @@ OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
        ast.Div: operator.truediv, ast.Mod: operator.mod}
 FUNCTIONS = {"min": min, "max": max, "abs": abs, "round": round}
 NAMES = {"a", "b", "c"}
-KINDS = {"expression"}
+KINDS = {"expression", "python_function"}
 FIELDS = {"schema_version", "task_id", "project_id", "classification", "budget_mxn",
           "max_attempts", "target_branch", "kind", "operation", "provider", "status",
           "revision", "attempts", "evidence", "source_commit"}
@@ -30,7 +31,8 @@ class SafetyStop(Exception):
     pass
 
 def validate(t, path):
-    if set(t) != FIELDS or t["schema_version"] != 1:
+    extra={"description","cases"} if t.get("kind")=="python_function" else set()
+    if set(t) != FIELDS|extra or t["schema_version"] != 1:
         raise SafetyStop("schema")
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{1,79}", t["task_id"]) or path.stem != t["task_id"]:
         raise SafetyStop("task identity")
@@ -38,8 +40,11 @@ def validate(t, path):
         raise SafetyStop("project/classification")
     if type(t["budget_mxn"]) is not int or t["budget_mxn"] != 0 or t["max_attempts"] != 3:
         raise SafetyStop("budget/attempt policy")
-    if t["target_branch"] != BRANCH or t["kind"] not in KINDS or t["operation"] not in OPERATIONS:
+    if t["target_branch"] != BRANCH or t["kind"] not in KINDS or (t["kind"]=="expression" and t["operation"] not in OPERATIONS) or (t["kind"]=="python_function" and t["operation"]!="solve"):
         raise SafetyStop("scope")
+    if t["kind"]=="python_function":
+        validate_spec(t)
+        if t["provider"]=="python": raise SafetyStop("code generation requires AI provider")
     if t["provider"] not in ("openrouter", "gemini", "python"):
         raise SafetyStop("provider")
     if type(t["attempts"]) is not int or not 0 <= t["attempts"] <= 3:
@@ -112,13 +117,16 @@ def generate(provider, operation, previous_error):
     prompt = "Return only a Python arithmetic expression in variables a,b,c computing "+desc+". Allowed operators + - * / %, functions min,max,abs,round. No code fences, imports, attributes, statements. Previous validation: "+previous_error
     if provider == "python":
         return {"ratio":"a/b","weighted_mean":"(a*b+c)/(b+1)","difference":"a-b"}[operation], "local", 0
+    return call_model(provider,prompt)
+
+def call_model(provider,prompt):
     if provider == "gemini":
         h={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"}
         model="gemini-flash-lite-latest"
         base="https://generativelanguage.googleapis.com/v1beta/models/"+model
         meta=api(base,h)
         if "generateContent" not in meta.get("supportedGenerationMethods",[]): raise RuntimeError("model unavailable")
-        d=api(base+":generateContent",h,{"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"maxOutputTokens":256}})
+        d=api(base+":generateContent",h,{"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"maxOutputTokens":2048}})
         return "".join(p.get("text","") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought")).strip(),model,None
     h={"Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"],"Content-Type":"application/json"}
     base="https://openrouter.ai/api/v1"
@@ -130,7 +138,7 @@ def generate(provider, operation, previous_error):
     preferred="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     if not free: raise SafetyStop("no zero-price model")
     model=preferred if preferred in free else sorted(free)[0]
-    d=api(base+"/chat/completions",h,{"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":512,"provider":{"allow_fallbacks":False,"max_price":{"prompt":0,"completion":0}}})
+    d=api(base+"/chat/completions",h,{"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":2048,"provider":{"allow_fallbacks":False,"max_price":{"prompt":0,"completion":0}}})
     if d.get("usage",{}).get("cost") != 0:
         raise SafetyStop("zero charge not confirmed")
     return d["choices"][0]["message"]["content"].strip(),model,0
@@ -159,15 +167,27 @@ def run_task(t, persist, generator=generate):
         persist(t)
         record={"attempt":t["attempts"],"provider":provider}
         try:
-            source,model,cost=generator(provider,t["operation"],error)
+            if t["kind"]=="python_function":
+                source,model,cost=call_model(provider,prompt_for(t,error))
+            else:
+                source,model,cost=generator(provider,t["operation"],error)
             record.update(model=model,cost_usd=cost,candidate_sha256=hashlib.sha256(source.encode()).hexdigest())
-            record["cases_passed"]=audit(source,t["operation"])
-            # Only approved grammar reaches persistence; no raw provider text.
-            record["expression"]=ast.unparse(ast.parse(source,mode="eval"))
+            if t["kind"]=="python_function":
+                reviewed,n,image=audit_code(source,t["cases"])
+                # Do not publish generated Python directly. Save only a reviewed
+                # candidate as a workflow artifact, not as executable repo code.
+                folder=Path(os.environ["RUNNER_TEMP"])/"nexus-reviewed"
+                folder.mkdir(exist_ok=True)
+                (folder/(t["task_id"]+".py")).write_text(reviewed)
+                record.update(cases_passed=n,reviewed_sha256=hashlib.sha256(reviewed.encode()).hexdigest(),
+                              image_id=image,artifact="nexus-reviewed",native_repo_integration=False)
+            else:
+                record["cases_passed"]=audit(source,t["operation"])
+                record["expression"]=ast.unparse(ast.parse(source,mode="eval"))
             record["outcome"]="passed"
             t["evidence"].append(record)
             t["status"]="passed"; persist(t); return t
-        except SafetyStop:
+        except (SafetyStop,CodePolicyError):
             record["outcome"]="security_or_billing_stop"
             t["status"]="blocked"; t["evidence"].append(record); persist(t); return t
         except Exception as exc:

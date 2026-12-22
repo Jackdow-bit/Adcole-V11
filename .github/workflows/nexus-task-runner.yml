@@ -38,3 +38,11 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NEXUS_GEMINI_FREE_CONFIRMED: ${{ vars.NEXUS_GEMINI_FREE_CONFIRMED }}
         run: python multi-ia/nexus_runner.py
+      - name: Publish reviewed synthetic candidate only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nexus-reviewed
+          path: ${{ runner.temp }}/nexus-reviewed/*.py
+          if-no-files-found: ignore
+          retention-days: 7
