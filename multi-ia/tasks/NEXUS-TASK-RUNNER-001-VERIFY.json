@@ -9,9 +9,9 @@
   "kind": "expression",
   "operation": "ratio",
   "provider": "openrouter",
-  "status": "queued",
-  "revision": 0,
-  "attempts": 0,
+  "status": "running",
+  "revision": 1,
+  "attempts": 1,
   "evidence": [],
   "source_commit": "1079e6a4661daa25fc21de5d1319d6b0931b4736"
 }
