@@ -266,7 +266,7 @@ def concentration_panel(put,n,fs,styles,cells):
     for r in range(44,51):
         for col in ("ED","EE","EF","EG","EH","EI"):put(f"{col}{r}")
 
-def describe_capacity(found, char):
+def describe_capacity(found, char, zero_is_floor=None):
     """Shared population for upper KPIs and lower diagnostics."""
     values=[x for _,_,v in found for x in v]
     n=len(values)
@@ -277,7 +277,7 @@ def describe_capacity(found, char):
     elif len(found)!=1:reason="Límites heterogéneos"
     else:
         lo,hi,_=found[0]
-        if lo==0 and char not in ("Diametro","Taper"):lo=None
+        if lo==0 and (zero_is_floor if zero_is_floor is not None else char not in ("Diametro","Taper")):lo=None
         if lo is None and hi is None:reason="Sin límites"
         elif lo is not None and hi is not None and lo>=hi:reason="Límites inválidos"
         else:

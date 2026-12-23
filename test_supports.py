@@ -49,7 +49,7 @@ def test_sample():
         col="apoyo" if family=="Apoyos" else "leva"
         # Source order determines the initially selected characteristic.
         first=db.execute("SELECT characteristic FROM measurements WHERE family=? ORDER BY piece,rowid LIMIT 1",(family,)).fetchone()[0]
-        db.execute(f"UPDATE measurements SET result='Nok' WHERE family=? AND characteristic=? AND {col}=? AND piece=2",(family,first,point))
+        db.execute(f"UPDATE measurements SET result='Nok' WHERE family=? AND characteristic=? AND {col}=? AND piece=1",(family,first,point))
     db.commit()
     warnings=[]
     book=backend.export_excel(db,"Acumulado",on_warning=warnings.append)
@@ -110,30 +110,32 @@ def test_sample():
             assert int(control.get("rowHeight"))==APOYOS_SLICER_ROW_HEIGHT[j]
         for n in (2,3,4):
             assert all(c.get("style")==APOYOS_SLICER_STYLE for c in xml(f"slicers/slicer{n}"))
-        for n,positions in ((2,list(range(1,17))),):
-            sheet=xml(f"worksheets/sheet{7+n}")
-            start=32 if n==1 else 25
-            with z.open(f"xl/worksheets/sheet{n}.xml") as stream:
-                detail=list(rows(stream))[1:]
-            first=detail[0]
-            selected=[5] if n==1 else [5,7]
-            filtered=[r for r in detail if all(r[j]==first[j] for j in selected)]
-            axis=4 if n==1 else 3
-            counts=Counter(r[axis] for r in filtered if r[8]=="Nok")
-            def cell(ref):
-                return sheet.find(f'.//{{*}}c[@r="{ref}"]')
-            def number(ref):
-                return float(cell(ref).findtext("{*}v"))
-            for i,pos in enumerate(positions,17 if n==1 else 2):
-                ref=f"{get_column_letter(i)}{start+2}"
-                assert number(ref)==counts[pos]
-                assert "GETPIVOTDATA" in cell(ref).findtext("{*}f")
-            assert sum(counts.values())>0
-            assert sheet.find("{*}conditionalFormatting") is not None
-            helper=xml(f"pivotTables/rejections{n}")
-            assert helper.get("cacheId")==str(n)
-            assert helper.find("{*}dataFields")[0].get("subtotal")=="count"
-            assert helper.find("{*}dataFields")[0].get("fld")=="8"
+        # V16 uses a piece/status pivot rather than the old point/status
+        # helper. Independently verify official # piece IDs on initial line,
+        # with the same selected characteristic and area.
+        n=2
+        sheet=xml(f"worksheets/sheet{7+n}")
+        with z.open(f"xl/worksheets/sheet{n}.xml") as stream:detail=list(rows(stream))[1:]
+        first=detail[0]
+        filtered=[r for r in detail if all(r[j]==first[j] for j in (2,5,7))]
+        expected={r[1] for r in filtered if r[8]=="Nok"}
+        def cell(ref):return sheet.find(f'.//{{*}}c[@r="{ref}"]')
+        def value(ref):
+            c=cell(ref)
+            if c is None:return None
+            t=c.findtext("{*}is/{*}t")
+            return t if t is not None else float(c.findtext("{*}v")) if c.findtext("{*}v") else None
+        headers={value(c+"56"):c for c in ("BB","BC")}
+        assert "Nok" in headers and expected
+        actual={value(f"BA{r}") for r in range(57,57+len({x[1] for x in detail})) if (value(f"{headers['Nok']}{r}") or 0)>0}
+        assert actual==expected
+        assert "COUNTIF" in cell("L12").findtext("{*}f")
+        assert sheet.find("{*}conditionalFormatting") is not None
+        helper=xml(f"pivotTables/rejections{n}")
+        assert helper.get("cacheId")==str(n)
+        assert helper.find("{*}rowFields")[0].get("x")=="1"
+        assert helper.find("{*}dataFields")[0].get("subtotal")=="count"
+        assert helper.find("{*}dataFields")[0].get("fld")=="8"
         # V15 replaces the old Apoyos charts. The independent V15 checks
         # cover their population, formula ranges, capacity and native objects.
         from test_v15_base import verify_v15

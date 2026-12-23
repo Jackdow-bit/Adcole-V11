@@ -129,7 +129,7 @@ def record_cache(src, out, path, table, axis, filters, expected, lot=None, conce
             if any(record[k] != v for k, v in selected.items()) or (line_filter is not None and record[2] != line_filter):
                 continue
             if concentration is not None:
-                key = (record[2] if line_filter is not None else record[axis], record[8])
+                key = (record[2] if lot is not None else record[1], record[8])
                 counts = concentration["selected"]
                 counts[key] = counts.get(key, 0) + 1
             key = (record[1], record[axis])
@@ -205,7 +205,7 @@ def definition(n, source, headers, books, count, blanks, numeric):
 
 
 def first_row(n):
-    return 55 if n == 1 else 35
+    return 55
 
 
 def pivot(n, axis, headers, books, selected, data, fmt_id):
@@ -551,8 +551,8 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     cache.attrib.update({"name": name, "sourceName": header})
     targets = add(cache, "pivotTables")
     add(targets, "pivotTable", tabId=sheet_base + n, name=f"Control{n}")
-    if n in (1,2):
-        add(targets,"pivotTable",tabId=sheet_base+n,name=f"Rechazos{n}")
+    add(targets,"pivotTable",tabId=sheet_base+n,name=f"Rechazos{n}")
+    if n != 1: add(targets,"pivotTable",tabId=sheet_base+n,name=f"Linea{n}")
     items = add(
         add(add(cache, "data"), "tabular", pivotCacheId=1000 + n),
         "items",
@@ -568,14 +568,14 @@ def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
     return cache
 
 
-def line_pivot(headers,books,active):
+def line_pivot(headers,books,active,n=1,selected=None):
     """V15 Rechazos1: line identification, count of measurements, same cache."""
     p=root("pivotTableDefinition")
-    p.attrib.update(dict(name="Rechazos1",cacheId="1",dataCaption="Valores",
+    p.attrib.update(dict(name="Rechazos1" if n==1 else f"Linea{n}",cacheId=str(n),dataCaption="Valores",
         updatedVersion="6",createdVersion="6",minRefreshableVersion="3",
         rowGrandTotals="0",colGrandTotals="0",compact="0",compactData="0",
         gridDropZones="0",useAutoFormatting="1",applyWidthHeightFormats="0"))
-    add(p,"location",ref=f"BA55:BB{55+max(1,len(active))}",firstHeaderRow=1,firstDataRow=1,firstDataCol=1)
+    add(p,"location",ref=f"{'BA55:BB' if n==1 else 'HG55:HH'}{55+max(1,len(active))}",firstHeaderRow=1,firstDataRow=1,firstDataCol=1)
     fields=add(p,"pivotFields",count=len(headers))
     for j in range(len(headers)):
         f=add(fields,"pivotField",showAll=0,defaultSubtotal=0,compact=0,outline=0)
@@ -585,7 +585,7 @@ def line_pivot(headers,books,active):
             items=add(f,"items",count=len(books[j]))
             for value,index in books[j].items():
                 item=add(items,"item",x=index)
-                if j==2 and value not in active:item.set("h","1")
+                if (j==2 and value not in active) or (selected and j in selected and value!=selected[j]):item.set("h","1")
     add(add(p,"rowFields",count=1),"field",x=2)
     if active:
         items=add(p,"rowItems",count=len(active))
@@ -762,6 +762,7 @@ def rejection_panel(ws, styles, concentration, n, headers, axis, selected, activ
 
 def integrate(base, filename):
     from supports import Lot, decorate, profile, ranking_chart, histogram_chart, direction_chart, header_image
+    from nexus_signature import apply_signature
 
     result = BytesIO()
     with ZipFile(BytesIO(base)) as src, ZipFile(result, "w", ZIP_DEFLATED) as out:
@@ -889,7 +890,9 @@ def integrate(base, filename):
             if expected == 0:
                 # Empty families have no valid slicer items and no useful
                 # pivot view. Keep the worksheet and stable sheet IDs.
-                write(ws, empty_dashboard(title, "Apoyo" if axis == 4 else "Leva", detail_style, n))
+                page=empty_dashboard(title, "Apoyo" if axis == 4 else "Leva", detail_style, n)
+                apply_signature(page,styles)
+                write(ws,page)
                 continue
             for path, kind in [
                 (pivot_path, "pivotTable"),
@@ -913,17 +916,17 @@ def integrate(base, filename):
             link(definition_path, "pivotCacheRecords", records)
             link(drawing, "chart", graph)
             lot = Lot() if n == 1 else None
-            concentration = {"lot":{},"selected":{}} if n in (1, 2) else None
+            concentration = {"lot":{},"selected":{}}
             v15_records = []
             line_filter = None
             char_filter = None
-            if n == 1:
+            if True:
                 with src.open(f"xl/worksheets/sheet{n}.xml") as stream:
                     it = rows(stream); next(it)
                     v15_records = list(it)
                 if v15_records:
                     line_filter = v15_records[0][2]
-                    if any(r[5]=="Diametro" and r[2]==line_filter for r in v15_records): char_filter="Diametro"
+                    if n==1 and any(r[5]=="Diametro" and r[2]==line_filter for r in v15_records): char_filter="Diametro"
             headers, books, selected, count, data, blanks, numeric = record_cache(
                 src,
                 out,
@@ -940,7 +943,7 @@ def integrate(base, filename):
                 definition(n, source, headers, books, count, blanks, numeric),
             )
             primary = pivot(n, axis, headers, books, selected, data, fmt_id)
-            if n == 1 and line_filter is not None:
+            if line_filter is not None:
                 for item in primary.find("{*}pivotFields")[2].find("{*}items"):
                     if item.get("x") != str(books[2][line_filter]): item.set("h","1")
             write(pivot_path, primary)
@@ -955,7 +958,10 @@ def integrate(base, filename):
                     rejection=line_pivot(headers,books,active_points)
                     active_statuses, pages=[],[]
                 else:
-                    rejection, active_points, active_statuses, pages = rejection_pivot(n,axis,headers,books,selected,concentration["selected"])
+                    rejection, active_points, active_statuses, pages = rejection_pivot(n,1,headers,books,{**selected,2:line_filter},concentration["selected"])
+                    lp=f"xl/pivotTables/line{n}.xml"
+                    content(lp,"pivotTable");link(ws,"pivotTable",lp);link(lp,"pivotCacheDefinition",definition_path)
+                    write(lp,line_pivot(headers,books,[line_filter],n,selected))
                 write(helper,rejection)
             draw = E.parse(
                 str(Path(__file__).with_name("dashboard_drawing.xml"))
@@ -966,6 +972,7 @@ def integrate(base, filename):
                 from v15_base import build_page, chart_part, design
                 capacity = max(30,len(books[1]))
                 page = build_page(page, styles, v15_records, data, selected, active_points, capacity)
+                apply_signature(page,styles)
                 write(ws,page)
                 # Preserve V15 native drawing and chart relationships.
                 from v15_base import drawing_part
@@ -979,18 +986,30 @@ def integrate(base, filename):
                 out.writestr(media, Path(__file__).with_name("engicom_header_apoyos.jpg").read_bytes())
                 link(drawing,"image",media)
             else:
-                anchor(draw[0], 0, 11, 17 if n == 2 else 12, 13 if n == 2 else 17)
-                if n == 2:
-                    rejection_panel(page, styles, concentration, n, headers, axis, selected, active_points, active_statuses, pages)
-                write(ws, page)
-                del page
-            # Only one visible profile in Apoyos. It is a native Excel line chart
-            # driven by the slicer-filtered pivot cells; the extra red series
-            # cannot be added safely to a PivotChart using point-index formatting.
+                from v16_family import family_page, family_chart
+                from v15_base import drawing_part, design
+                rejection_panel(page,styles,concentration,n,headers,1,{**selected,2:line_filter},active_points,active_statuses,pages)
+                page,end,ce,np=family_page(page,styles,v15_records,data,selected,books,n,line_filter,page)
+                write(ws,page)
+                draw=drawing_part()
+                # Keep native charts and header. Replace only the slicer anchors
+                # with six controls specific to this family.
+                for item in list(draw):
+                    prop=item.find(".//{*}cNvPr")
+                    if prop is not None and prop.get("name","").startswith("Segmentador_"):draw.remove(item)
+                for i,k in ((3,"histogram"),(4,"capability"),(5,"direction")):
+                    path=f"xl/charts/{k}{n}.xml"
+                    content(path,"drawingml.chart");link(drawing,"chart",path)
+                    write(path,family_chart(i,title,end,ce,np))
+                media="xl/media/engicom_header_apoyos.jpg"
+                if media not in out.namelist():
+                    add(types,"Override",PartName="/"+media,ContentType="image/jpeg")
+                    out.writestr(media,Path(__file__).with_name("engicom_header_apoyos.jpg").read_bytes())
+                link(drawing,"image",media)
             if n == 1:
                 write(graph, chart_part(2,capacity))
             else:
-                write(graph, chart(title, n, data, filename))
+                write(graph, family_chart(2,title,end,ce,np))
             panel = root("slicers", X)
             for k, j in enumerate(filters):
                 serial += 1
@@ -1002,7 +1021,7 @@ def integrate(base, filename):
                 add(
                     slicers, "slicerCache", **{RID: link(workbook, "slicerCache", path)}
                 )
-                write(path, slicer_cache(n, name, headers[j], books[j], {**selected, **({2:line_filter} if n==1 and line_filter is not None else {})}, j, sheet_base))
+                write(path, slicer_cache(n, name, headers[j], books[j], {**selected, **({2:line_filter} if line_filter is not None else {})}, j, sheet_base))
                 label = {5: "Característica", 7: "Área"}.get(j, headers[j])
                 view = add(
                     panel,
@@ -1018,12 +1037,13 @@ def integrate(base, filename):
                 if n==1: continue
                 shape = deepcopy(template)
                 x = 2 * k + int(n == 1 and k > 0) * 2
-                if n == 2:
-                    x=3*k
+                if n != 1:
+                    x=4*k
                 if n==1:
                     compact_support_slicer(shape, j)
                 else:
-                    anchor(shape, x, 3, (3 if k<5 else 2) if n==2 else 2, 7)
+                    anchor(shape, x, 3, 4, 7)
+                    view.set("columnCount", "2" if j in (5,axis,1,2,8) else "1")
                 props = shape.find(".//{*}cNvPr")
                 props.set("id", str(10 + k))
                 props.set("name", control)

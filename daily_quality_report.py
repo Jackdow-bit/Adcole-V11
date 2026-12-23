@@ -175,7 +175,7 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
     ws.page_setup.orientation = 'portrait'; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1
     ws.page_margins.left = ws.page_margins.right = .2
     ws.page_margins.top = ws.page_margins.bottom = .2
-    ws.print_area = 'B2:Z66'
+    ws.print_area = 'B2:Z68'
     for c in range(1, 27): ws.column_dimensions[get_column_letter(c)].width = 2.2 if c in (1,14) else 8.6
     for c, width in zip(range(28,38), (27,23,28,15,15,12,12,12,13,14)):
         ws.column_dimensions[get_column_letter(c)].width = width
@@ -340,7 +340,15 @@ def add_daily_report(wb, db, cutoff=None, sample=False):
     box(64,2,64,26,'Referencia roja discontinua: 1.33  |  N/D sin barra. Consulte los valores y N a la derecha de esta hoja.',bg=PALE,fg=MUTED,size=11)
     box(65,2,65,26,f'Piezas sin línea excluidas del global: {unknown:,}  |  Reportes con incidencias en la base: {errors:,}  |  Una pieza puede aparecer en varios defectos o direcciones.',bg=PALE,fg='755820' if unknown or errors else MUTED,size=10,bold=bool(unknown or errors))
     box(66,2,66,26,'NOK original Adcole (#). Sobre/bajo según límites de dibujo; NOK sin dirección si no se confirma. Ppk descriptivo: no certifica estabilidad.',bg=PALE,fg=MUTED,size=10)
-    for row in range(1,max(66,helper)+1):
+    from nexus_signature import BG, EDGE, CYAN, GOLD
+    rowheight(67,24);rowheight(68,18)
+    box(67,2,67,4,'◈',bg=BG,fg=CYAN,size=18,bold=True,align='center')
+    box(67,5,67,15,'N E X U S',bg=BG,fg=WHITE,size=18,bold=True)
+    box(67,16,67,26,'ENGINEERED BY',bg=BG,fg='B6C9D9',size=10,align='right')
+    box(68,2,68,15,'INDUSTRIAL INTELLIGENCE',bg=BG,fg=CYAN,size=10,bold=True)
+    box(68,16,68,26,'JACKDOW-BIT',bg=BG,fg=GOLD,size=14,bold=True,align='right')
+    for c in range(2,27):grid[67,c].border=Border(top=Side(style='thin',color=EDGE))
+    for row in range(1,max(68,helper)+1):
         ws.append([grid.get((row,c)) for c in range(1,38)])
     # Source sheets retain their existing order, while the user opens on the report.
     wb.active=wb.index(ws)

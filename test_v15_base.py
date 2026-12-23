@@ -26,8 +26,8 @@ def verify_v15(path, n, *, daily=False, line=None):
                         resolved=target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join(base,target))
                         assert resolved in names, (name,target)
         assert sum(x.startswith("xl/slicerCaches/") and x.endswith(".xml") for x in names)==23
-        assert sum(x.startswith("xl/pivotTables/") and x.endswith(".xml") for x in names)==6
-        assert sum(x.startswith("xl/charts/") and x.endswith(".xml") for x in names)==(13 if daily else 8)
+        assert sum(x.startswith("xl/pivotTables/") and x.endswith(".xml") for x in names)==11
+        assert sum(x.startswith("xl/charts/") and x.endswith(".xml") for x in names)==(22 if daily else 17)
         page=E.fromstring(z.read(f"xl/worksheets/sheet{9 if daily else 8}.xml"))
         def val(addr,tag):
             return page.xpath(f"//*[local-name()='c' and @r='{addr}']/*[local-name()='{tag}']")

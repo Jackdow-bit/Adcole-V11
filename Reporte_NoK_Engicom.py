@@ -30,7 +30,7 @@ def pfig(d,title):
 
 def main():
     st.title('📊 Reporte NoK | ENGICOM')
-    st.caption('Revisión de pruebas: ENG-V15-REPAIR-007 | Concentración física y tablas vacías')
+    st.caption('Revisión de pruebas: ENG-V16-FAMILY-002 | Homologación y corrección de indicadores · QA Excel')
     st.caption('Calidad dimensional y chatter · Línea 1 / Línea 2 / Acumulado · Pareto · distribución · Pp/Ppk · detalle por pieza · Excel y PDF')
     with st.sidebar:
         st.header('Entrada de datos')
