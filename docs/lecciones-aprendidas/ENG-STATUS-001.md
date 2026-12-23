@@ -134,3 +134,7 @@ Commit 365e5b9c8ec0134d4b6cab35061daad805ca0496, rama feature/excel-native-pivot
 
 ## ENG-V15-CAPACITY-004 | 2026-12-23 | QA focalizada Apoyos
 Commit 696ad2aad9abcff09b70995728909adf10a43dba, rama feature/excel-native-pivot-dashboards; tres fuentes cotejadas, PR #1 head verificado, Main intacto. Capacidad superior/inferior comparte estadísticas por grupo; Top 2 con N, Pp/Ppk, media, s y motivo específico; arco y tarjetas mejorados. Ocho escenarios estadísticos y cuatro regresiones de exportación aprobadas. Validación real en Excel y revisión Streamlit pendiente. Usuario aplaza reparación residual y transferencia de formato a otras familias hasta aprobación del panel. LA-0021.
+
+
+## ENG-V15-PALETTE-005 | 2026-12-23 | QA visual focalizada Apoyos
+Commit 9ea36c3971179d6e0c91a99eb299e9417f80a288; rama de desarrollo y tres blobs verificados. Paleta común Pp/Ppk, 1.62 verde, alerta dimensional independiente; arco de llenado gradual 0–3 con degradado y recuadros de límites compactos condicionales. 13 casos de bandas, ocho estadísticos y cuatro exportaciones aprobadas. Excel escritorio y Streamlit de nueva revisión pendientes. Véase LA-0022; no trasladar a otras familias todavía ni modificar Main/producción.
