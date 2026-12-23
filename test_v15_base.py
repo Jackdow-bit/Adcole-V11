@@ -128,13 +128,14 @@ def verify_v15(path, n, *, daily=False, line=None):
         assert f"'Dashboard Apoyos'!$DD$2:$DD${7*capacity+1}" in [x.text for x in profile.xpath("//*[local-name()='f']")]
         gauge=E.fromstring(z.read("xl/charts/direction.xml"))
         assert len(gauge.xpath("//*[local-name()='doughnutChart']/*[local-name()='ser']"))==1
-        assert len(gauge.xpath("//*[local-name()='dPt']"))==6
-        assert "'Dashboard Apoyos'!$FF$2:$FF$7" in [x.text for x in gauge.xpath("//*[local-name()='f']")]
-        assert val("FF6","f")[0].text=="3-SUM(FF2:FF5)"
-        assert val("FF7","v")[0].text=="3"
-        from v15_base import CAPACITY_BANDS, band_formula
+        assert len(gauge.xpath("//*[local-name()='dPt']"))==8
+        assert "'Dashboard Apoyos'!$FF$2:$FF$9" in [x.text for x in gauge.xpath("//*[local-name()='f']")]
+        assert val("FF8","f")[0].text=="3-SUM(FF2:FF7)"
+        assert val("FF9","v")[0].text=="3"
+        from v15_base import CAPACITY_BANDS, CAPACITY_COLUMNS, CAPACITY_LABELS, band_formula
         cf={x.get("sqref"):x for x in page.findall("{*}conditionalFormatting")}
         for addr,src in (("S12","$S$12"),("V12","$V$12"),("E35","$FB$4"),("E37","$FB$2"),("E38","$FB$3")):
+            assert len(cf[addr])==6
             for rule,band in zip(cf[addr],CAPACITY_BANDS):
                 assert rule.find("{*}formula").text==band_formula(src,band)
                 dxf=styles.find("{*}dxfs")[int(rule.get("dxfId"))]
@@ -151,11 +152,20 @@ def verify_v15(path, n, *, daily=False, line=None):
         for row,band in enumerate(CAPACITY_BANDS,2):
             assert val(f"FF{row}","f")[0].text==f'IF({band_formula("$FB$4",band)},MAX(0,MIN(3,$FB$4)),0)'
         for row in range(2,10):
-            for col,band in zip(("CK","CJ","CI","CH"),CAPACITY_BANDS):
+            for col,band in zip(CAPACITY_COLUMNS,CAPACITY_BANDS):
                 assert val(f"{col}{row}","f")[0].text==f'IF({band_formula(f"CG{row}",band)},CG{row},NA())'
         chart=E.fromstring(z.read("xl/charts/capability.xml"))
-        for ser,band in zip(chart.xpath("//*[local-name()='barChart']/*[local-name()='ser']")[:4],reversed(CAPACITY_BANDS)):
+        bars=chart.xpath("//*[local-name()='barChart']/*[local-name()='ser']")
+        assert len(bars)==7
+        all_series=chart.xpath("//*[local-name()='barChart' or local-name()='lineChart']/*[local-name()='ser']")
+        assert [x.find("{*}idx").get("val") for x in all_series]==list(map(str,range(8)))
+        for ser,band,col,label in zip(bars[:6],reversed(CAPACITY_BANDS),reversed(CAPACITY_COLUMNS),reversed(CAPACITY_LABELS)):
             assert [x.get("val") for x in ser.xpath("./*[local-name()='spPr']//*[local-name()='gs']/*[local-name()='srgbClr']")]==[band[3],band[2]]
+            assert ser.find("{*}val/{*}numRef/{*}f").text==f"'Dashboard Apoyos'!${col}$2:${col}$9"
+            assert ser.find("{*}tx/{*}v").text==label
+        for row,cols,labels in ((40,"ABCDEG",CAPACITY_LABELS),(48,"HJKLMN",reversed(CAPACITY_LABELS))):
+            for col,label in zip(cols,labels):
+                assert val(f"{col}{row}","is")[0].find("{*}t").text.replace("\n","")==label
     book=load_workbook(path,read_only=True)
     try:
         assert len(book.sheetnames)==(12 if daily else 11)
@@ -186,17 +196,19 @@ def test_capacity_reconciliation():
 def test_palette_boundaries():
     from v15_base import CAPACITY_BANDS,band_formula
     assert [band_formula("X",band) for band in CAPACITY_BANDS]==[
-        "AND(ISNUMBER(X),X<1.33)",
-        "AND(ISNUMBER(X),X>=1.33,X<1.66)",
-        "AND(ISNUMBER(X),X>=1.66,X<3)",
+        "AND(ISNUMBER(X),X<0.67)",
+        "AND(ISNUMBER(X),X>=0.67,X<1)",
+        "AND(ISNUMBER(X),X>=1,X<1.33)",
+        "AND(ISNUMBER(X),X>=1.33,X<1.67)",
+        "AND(ISNUMBER(X),X>=1.67,X<3)",
         "AND(ISNUMBER(X),X>=3)"]
-    for value,expected in [(None,None),(-.20,0),(0,0),(1.29,0),(1.3299,0),
-                           (1.33,1),(1.60,1),(1.62,1),(1.6599,1),(1.66,2),
-                           (2.9999,2),(3,3),(3.33,3)]:
+    for value,expected in [(None,None),(-.20,0),(0,0),(.6699,0),(.67,1),(.9999,1),
+                           (1,2),(1.29,2),(1.3299,2),(1.33,3),(1.60,3),(1.62,3),
+                           (1.66,3),(1.6699,3),(1.67,4),(2.9999,4),(3,5),(3.33,5)]:
         matches=[i for i,(lo,hi,_,_) in enumerate(CAPACITY_BANDS)
                  if value is not None and (lo is None or value>=lo) and (hi is None or value<hi)]
         assert matches==([] if expected is None else [expected])
-        slices=[max(0,min(3,value)) if i in matches else 0 for i in range(4)]
+        slices=[max(0,min(3,value)) if i in matches else 0 for i in range(6)]
         slices.extend([3-sum(slices),3])
         assert sum(slices)==6 and all(x>=0 for x in slices)
-        if value==1.62:assert slices==[0,1.62,0,0,1.38,3]
+        if value==1.62:assert slices==[0,0,0,1.62,0,0,1.38,3]

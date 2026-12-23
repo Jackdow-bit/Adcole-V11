@@ -15,15 +15,18 @@ S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 def q(tag): return "{"+S+"}"+tag
 def design(name): return E.parse(str(DESIGN/name)).getroot()
 
-# One palette for all Apoyos capability displays. The latest user correction
-# makes the 1.33–<1.66 interval green, not amber. Keep the existing cut points.
+# Original six bands recovered from 18 Dec and explicitly reconfirmed.
 # Ordered low to high: (lower, upper, dark base, bright tip).
 CAPACITY_BANDS = (
-    (None, 1.33, "98263B", "F05265"),
-    (1.33, 1.66, "176C46", "55D88D"),
-    (1.66, 3, "087B5F", "1DDF9F"),
-    (3, None, "126B43", "36C879"),
+    (None, 0.67, "98263B", "F04458"),
+    (0.67, 1, "A34D19", "FF963B"),
+    (1, 1.33, "9B790C", "F7D24E"),
+    (1.33, 1.67, "3D7427", "86D957"),
+    (1.67, 3, "086535", "16A34A"),
+    (3, None, "384E12", "6B8E23"),
 )
+CAPACITY_COLUMNS=("FR","FS","CK","CJ","CI","CH")
+CAPACITY_LABELS=("<0.67","0.67–<1.00","1.00–<1.33","1.33–<1.67","1.67–<3.00","≥3.00")
 
 def band_formula(ref, band):
     lo,hi,_,_=band
@@ -223,7 +226,7 @@ def describe_capacity(found, char):
 
 def capacity_panel(page, styles, put, cells):
     """Reconcile V15 capacity with upper KPIs using the same dynamic group slots."""
-    E.SubElement(page.find(q("cols")),q("col"),min="163",max="173",width="15",hidden="1",customWidth="1")
+    E.SubElement(page.find(q("cols")),q("col"),min="163",max="175",width="15",hidden="1",customWidth="1")
     for r in range(2,9):
         put(f"FO{r}",formula=f'IF(EK{r}=1,IFERROR(MATCH($BF$2&"|"&EJ{r}&"|"&$BF$3,$FN$2:$FN$77,0),0),0)')
         for dst,src in (("EL","FG"),("ES","FH"),("ET","FI"),("EW","FJ"),
@@ -245,8 +248,8 @@ def capacity_panel(page, styles, put, cells):
         "E37":'IF(ISNUMBER(FB2),"Ppk  "&TEXT(FB2,"0.00"),"Ppk  N/D")',
         "E38":'IF(ISNUMBER(FB3),"Pp  "&TEXT(FB3,"0.00"),IF(OR(BF3="Concentricity",BF3="Cylindricity",BF3="Parallelism",BF3="Roundness",BF3="Runout"),"Pp  N/A (unilateral)","Pp  N/D"))',
         "E39":'IF(FB11=0,"Sin selección",COUNT(EV2:EV8)&"/"&FB11&" apoyos con Ppk")',
-        "FB7":'IF(NOT(ISNUMBER(FB4)),0,IF(FB4<1.33,1,IF(OR(FB5>0,FB6>0),2,IF(FB4<1.66,3,4))))',
-        "FB10":'CHOOSE(FB7+1,"NO EVALUABLE · VERIFICAR DATOS","BAJO OBJETIVO · CONTENER Y AJUSTAR","ALERTA DIMENSIONAL / COBERTURA INCOMPLETA","OBJETIVO CUMPLIDO · MONITOREAR","CAPACIDAD FAVORABLE · VERIFICAR ESTABILIDAD")',
+        "FB7":'IF(NOT(ISNUMBER(FB4)),0,IF(AND(FB4>=1.33,OR(FB5>0,FB6>0)),7,IF(FB4<0.67,1,IF(FB4<1,2,IF(FB4<1.33,3,IF(FB4<1.67,4,IF(FB4<3,5,6)))))))',
+        "FB10":'CHOOSE(FB7+1,"NO EVALUABLE · VERIFICAR DATOS","CRÍTICO · CONTENER Y AJUSTAR","DEFICIENTE · CONTENER Y AJUSTAR","CONDICIONADO · BAJO OBJETIVO","OBJETIVO CUMPLIDO · MONITOREAR","CAPACIDAD FAVORABLE · VERIFICAR ESTABILIDAD","CAPACIDAD SUPERIOR · VERIFICAR ESTABILIDAD","ALERTA DIMENSIONAL / COBERTURA INCOMPLETA")',
     }.items():put(a,formula=f)
     put("A44","TOP 2 · APOYOS PRIORITARIOS (mm)")
     # Reuse native styles and establish distinct cards without changing neighbouring panels.
@@ -289,29 +292,44 @@ def capacity_panel(page, styles, put, cells):
                         ("E37","$FB$2"),("E38","$FB$3")):
         for band in CAPACITY_BANDS:
             add_cf(page,styles,addr,band_formula(source,band),fg=band[3])
-    for status,fg in enumerate(("B6C9D9","F05265","FF9646","55D88D","1DDF9F")):
+    for status,fg in enumerate(("B6C9D9",*(band[3] for band in CAPACITY_BANDS),"FF963B")):
         add_cf(page,styles,"A41",f"$FB$7={status}",fg=fg)
-    # The bar chart uses the same four mutually exclusive bands as the cells.
+    # The bar chart uses the same six mutually exclusive bands as the cells.
     for r in range(2,10):
-        for col,band in zip(("CK","CJ","CI","CH"),CAPACITY_BANDS):
+        for col,band in zip(CAPACITY_COLUMNS,CAPACITY_BANDS):
             put(f"{col}{r}",formula=f'IF({band_formula(f"CG{r}",band)},CG{r},NA())')
-    # Six slices: only one colored slice is nonzero, the remainder is dark,
+    # Eight slices: only one colored slice is nonzero, the remainder is dark,
     # and the final transparent slice occupies the lower semicircle.
     for r,band in enumerate(CAPACITY_BANDS,2):
         put(f"FF{r}",formula=f'IF({band_formula("$FB$4",band)},MAX(0,MIN(3,$FB$4)),0)')
-    put("FF6",formula="3-SUM(FF2:FF5)")
-    put("FF7",3)
-    for r,label in enumerate(("Bajo objetivo","Objetivo","Favorable","Superior","Restante","Oculto"),2):put(f"FD{r}",label)
+    put("FF8",formula="3-SUM(FF2:FF7)")
+    put("FF9",3)
+    for r,label in enumerate((*CAPACITY_LABELS,"Restante","Oculto"),2):put(f"FD{r}",label)
     put("E34","ÍNDICE CRÍTICO · ESCALA 0–3")
-    # Keep the exact original legend positions, recolor their native fonts.
-    labels=("< 1.33","1.33–<1.66","1.66–<3","≥ 3")
-    for addr,i in zip(("A40","C40","E40","G40","N48","L48","J48","H48"),(0,1,2,3,0,1,2,3)):
-        put(addr,("■ " if addr.endswith("48") else "")+labels[i])
-        xf=deepcopy(xfs[int(cells[addr].get("s"))])
-        font=deepcopy(fonts[int(xf.get("fontId"))])
-        color=font.find(q("color"));color.attrib.clear();color.set("rgb","FF"+CAPACITY_BANDS[i][3])
-        fonts.append(font);xf.set("fontId",str(len(fonts)-1));xfs.append(xf)
-        cells[addr].set("s",str(len(xfs)-1))
+    # Fit six two-line legend labels into the existing one-row footprint.
+    merges=page.find(q("mergeCells"))
+    old={"A40:B40","C40:D40","E40:F40","H48:I48","J48:K48","L48:M48","N48:O48"}
+    for m in list(merges):
+        if m.get("ref") in old:merges.remove(m)
+    for row,groups,indices in ((40,("A","B","C","D","EF","G"),range(6)),
+                               (48,("HI","J","K","L","M","NO"),reversed(range(6)))):
+        source=cells[f"{groups[0][0]}{row}"]
+        source_xf=deepcopy(xfs[int(source.get("s"))])
+        for group,i in zip(groups,indices):
+            xf=deepcopy(source_xf);font=deepcopy(fonts[int(xf.get("fontId"))])
+            font.find(q("sz")).set("val","7")
+            color=font.find(q("color"));color.attrib.clear();color.set("rgb","FF"+CAPACITY_BANDS[i][3])
+            fonts.append(font);xf.set("fontId",str(len(fonts)-1))
+            align=xf.find(q("alignment"))
+            if align is None:align=E.SubElement(xf,q("alignment"))
+            align.set("horizontal","center");align.set("vertical","center");align.set("wrapText","1")
+            xfs.append(xf)
+            for j,col in enumerate(group):
+                addr=f"{col}{row}"
+                put(addr,CAPACITY_LABELS[i].replace("–","–\n") if j==0 else None)
+                cells[addr].set("s",str(len(xfs)-1))
+            if len(group)>1:E.SubElement(merges,q("mergeCell"),ref=f"{group[0]}{row}:{group[-1]}{row}")
+    merges.set("count",str(len(merges)))
     for group in (fonts,xfs):group.set("count",str(len(group)))
 
 def build_page(base, styles, records, data, selected, lines, n):
@@ -420,27 +438,43 @@ def chart_part(i,n):
         donut.remove(series[0]);ser=series[1]
         ser.find(cq("idx")).set("val","0");ser.find(cq("order")).set("val","0")
         for point in ser.findall(cq("dPt")):ser.remove(point)
-        for idx in range(6):
+        for idx in range(len(CAPACITY_BANDS)+2):
             point=E.Element(cq("dPt"))
             E.SubElement(point,cq("idx"),val=str(idx))
             sp=E.SubElement(point,cq("spPr"))
-            if idx<4:
+            if idx<len(CAPACITY_BANDS):
                 dark,bright=CAPACITY_BANDS[idx][2:]
                 grad=E.SubElement(sp,aq("gradFill"),rotWithShape="0")
                 gs=E.SubElement(grad,aq("gsLst"))
                 for pos,color in (("0",dark),("100000",bright)):
                     E.SubElement(E.SubElement(gs,aq("gs"),pos=pos),aq("srgbClr"),val=color)
                 E.SubElement(grad,aq("lin"),ang="0",scaled="0")
-            elif idx==4:E.SubElement(E.SubElement(sp,aq("solidFill")),aq("srgbClr"),val="263F53")
+            elif idx==len(CAPACITY_BANDS):E.SubElement(E.SubElement(sp,aq("solidFill")),aq("srgbClr"),val="263F53")
             else:E.SubElement(sp,aq("noFill"))
             E.SubElement(E.SubElement(sp,aq("ln")),aq("noFill"))
             ser.insert(ser.index(ser.find(cq("cat"))),point)
-        ser.find(".//"+cq("cat")+"/"+cq("strRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FD$2:$FD$7"
-        ser.find(".//"+cq("val")+"/"+cq("numRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FF$2:$FF$7"
+        ser.find(".//"+cq("cat")+"/"+cq("strRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FD$2:$FD$9"
+        ser.find(".//"+cq("val")+"/"+cq("numRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FF$2:$FF$9"
     if i==4:
-        for ser,band in zip(chart.xpath("//*[local-name()='barChart']/*[local-name()='ser']")[:4],reversed(CAPACITY_BANDS)):
+        bar=chart.find(".//{*}barChart")
+        originals=bar.findall("{*}ser")
+        labels=originals[-1]
+        color_series=originals[:-1]
+        for _ in range(2):
+            ser=deepcopy(color_series[-1])
+            # Cloned series must not repeat original Excel extension IDs.
+            ext=ser.find("{*}extLst")
+            if ext is not None:ser.remove(ext)
+            bar.insert(bar.index(labels),ser);color_series.append(ser)
+        for i_ser,(ser,band,col,label) in enumerate(zip(color_series,reversed(CAPACITY_BANDS),reversed(CAPACITY_COLUMNS),reversed(CAPACITY_LABELS))):
+            ser.find("{*}idx").set("val",str(i_ser));ser.find("{*}order").set("val",str(i_ser))
+            ser.find("{*}tx/{*}v").text=label
+            ser.find("{*}val/{*}numRef/{*}f").text=f"'Dashboard Apoyos'!${col}$2:${col}$9"
             colors=ser.xpath("./*[local-name()='spPr']//*[local-name()='gs']/*[local-name()='srgbClr']")
             for node,color in zip(colors,(band[3],band[2])):node.set("val",color)
+        labels.find("{*}idx").set("val","6");labels.find("{*}order").set("val","6")
+        target=chart.find(".//{*}lineChart/{*}ser")
+        target.find("{*}idx").set("val","7");target.find("{*}order").set("val","7")
     if i in (2,3):
         for labels in chart.xpath("//*[local-name()='dLbls']"):
             labels.getparent().remove(labels)
