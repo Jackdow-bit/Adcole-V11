@@ -22,3 +22,7 @@ Concentrado y Top 5 dimensionales usan piezas únicas fuera de límites aplicabl
 
 ## Aclaración de clasificación visual | 2026-12-23 | LA-0022
 El objetivo 1.33 determina color: valor 1.62 cumple y corresponde a verde. Bandas visuales unificadas: <1.33 rojo, 1.33–<1.66 verde, 1.66–<3 esmeralda, >=3 verde fuerte. Comparación sin redondear; no cambiar cálculo estadístico, población, límites, reglas de #, FTQ ni clasificación dimensional. Alerta por excedencias o cobertura incompleta separada del color numérico, no se declara liberación de producción por cumplir Pp/Ppk. Arco saturado en 3, texto muestra valor exacto incluso negativo o >3. Ausente no equivale a cero.
+
+
+## Criterio vigente confirmado por usuario | 2026-12-23 | LA-0023
+Restaurar seis bandas originales del 18/12, reconfirmadas expresamente. Ppk/Pp <0.67 rojo #F04458; 0.67–<1.00 naranja #FF963B; 1.00–<1.33 amarillo #F7D24E; 1.33–<1.67 verde claro #86D957; 1.67–<3.00 verde intenso #16A34A; >=3.00 verde militar #6B8E23. Clasificar sin redondear. El objetivo permanece 1.33, el corte superior es 1.67 (no 1.66). Sustituye los cuatro rangos de 21/12 y LA-0022. No cambia fórmulas, límites, población, FTQ, # ni regla de alertas dimensionales. Capacidad no equivale a liberación de producción.
