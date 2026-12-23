@@ -126,3 +126,7 @@ Commit 0bb7578a9289525bc16d833d9c84ba214f6eed9b en feature/excel-native-pivot-da
 
 ## ENG-V15-SLICER-002 | 2026-12-22 | Corrección focalizada para QA
 Commit fa27fda9d125b11b5c3f51016c9db94dbbceabfe; cuatro archivos leídos y cotejados. Recuperación de paquete nativo de estilos V15 y regresión 15 piezas aprobada. Usuario reportó selección sin contraste en revisión anterior. Validar color en Excel de escritorio de nueva descarga identificada ENG-V15-SLICER-002. Solo segmentadores; no otras modificaciones funcionales. Véase LA-0019.
+
+
+## ENG-V15-INTEGRITY-003 | 2026-12-23 | Corrección de integridad para QA
+Commit 365e5b9c8ec0134d4b6cab35061daad805ca0496, rama feature/excel-native-pivot-dashboards. Causa de seis cachés defectuosos documentada con XLSX y log privado: familia sin registros. Conserva todas las hojas, omite objetos dinámicos inválidos únicamente para familias vacías; ajusta filtros múltiples Rechazos2. Cuatro escenarios sintéticos aprobados. Excel escritorio/Streamlit de esta revisión pendiente. LA-0020. No tocar Main ni producción.
