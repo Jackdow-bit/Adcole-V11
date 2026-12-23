@@ -47,7 +47,11 @@ def verify_v15(path, n, *, daily=False, line=None):
             m.get("ref") for m in page.xpath("//*[local-name()='mergeCell']")}
         assert val("A33","f")[0].text=="FB9"
         assert val("E35","f") and val("A45","f") and val("A47","f")
-        assert f"$G${38*n+1}" in val("EL2","f")[0].text
+        assert "INDEX($FG$2:$FG$77,FO2)" in val("EL2","f")[0].text
+        assert val("FB2","f")[0].text=='IF(ISNUMBER(S12),S12,"")'
+        assert val("FB3","f")[0].text=='IF(ISNUMBER(V12),V12,"")'
+        assert "Media " in val("FA2","f")[0].text and "s " in val("FA2","f")[0].text
+        assert "COUNT(" in val("ET2","f")[0].text
         capacity=max(30,n)
         assert val("CO"+str(7*capacity+1),"f")
         end=54+7*capacity
@@ -134,3 +138,18 @@ if __name__=="__main__":
     verify_v15(Path(sys.argv[1]),int(sys.argv[2]),daily="--daily" in sys.argv)
     print("V15 structural regression passed")
 
+
+def test_capacity_reconciliation():
+    from v15_base import describe_capacity
+    from math import isclose
+    pp,ppk,n,avg,sd,out,reason,_,_=describe_capacity([(-.013,.013,[-.004,0,.004])],"Diametro")
+    assert n==3 and avg==0 and isclose(sd,.004) and isclose(pp,ppk) and out==0
+    pp,ppk,n,avg,sd,out,reason,_,_=describe_capacity([(0,.03,[.002,.004,.006])],"Concentricity")
+    assert pp is None and isclose(ppk,(.03-.004)/(.006)) and reason.startswith("Unilateral")
+    assert describe_capacity([(-.013,.013,[.002,.002])],"Diametro")[2:7]==(2,.002,0,0,"Desv. est. cero")
+    assert describe_capacity([(-.013,.013,[.002])],"Diametro")[6]=="N menor de 2"
+    assert describe_capacity([(None,None,[.002,.003])],"Diametro")[6]=="Sin límites"
+    assert describe_capacity([(-.013,.013,[.002]),(-.01,.01,[.003])],"Diametro")[6]=="Límites heterogéneos"
+    pp,ppk,*_=describe_capacity([(-.013,.013,[.02,.025,.03])],"Diametro")
+    assert pp>0 and ppk<0
+    assert describe_capacity([],"Diametro")[6]=="Sin mediciones"

@@ -2,6 +2,7 @@
 from pathlib import Path
 from copy import deepcopy
 from collections import defaultdict
+from statistics import mean, stdev
 from importlib.util import spec_from_file_location, module_from_spec
 import re
 from lxml import etree as E
@@ -141,6 +142,91 @@ def drawing_part():
             anchor[1].find("{*}col").text="15"
     return drawing
 
+def describe_capacity(found, char):
+    """Shared population for upper KPIs and lower diagnostics."""
+    values=[x for _,_,v in found for x in v]
+    n=len(values)
+    avg=mean(values) if n else None
+    sd=stdev(values) if n>1 else None
+    pp=ppk=lo=hi=out=None
+    if not n:reason="Sin mediciones"
+    elif len(found)!=1:reason="Límites heterogéneos"
+    else:
+        lo,hi,_=found[0]
+        if lo==0 and char not in ("Diametro","Taper"):lo=None
+        if lo is None and hi is None:reason="Sin límites"
+        elif lo is not None and hi is not None and lo>=hi:reason="Límites inválidos"
+        else:
+            out=sum((lo is not None and x<lo) or (hi is not None and x>hi) for x in values)
+            if n<2:reason="N menor de 2"
+            elif sd==0:reason="Desv. est. cero"
+            else:
+                pp,ppk=capability(values,lo,hi)
+                reason="Unilateral: Pp N/A" if pp is None else "Bilateral"
+    return pp,ppk,n,avg,sd,out,reason,lo,hi
+
+def capacity_panel(page, styles, put, cells):
+    """Reconcile V15 capacity with upper KPIs using the same dynamic group slots."""
+    E.SubElement(page.find(q("cols")),q("col"),min="163",max="173",width="15",hidden="1",customWidth="1")
+    for r in range(2,9):
+        put(f"FO{r}",formula=f'IF(EK{r}=1,IFERROR(MATCH($BF$2&"|"&EJ{r}&"|"&$BF$3,$FN$2:$FN$77,0),0),0)')
+        for dst,src in (("EL","FG"),("ES","FH"),("ET","FI"),("EW","FJ"),
+                        ("EU","AR"),("EV","AQ"),("EO","FM"),("EQ","FL")):
+            ix=f'INDEX(${src}$2:${src}$77,FO{r})'
+            put(f"{dst}{r}",formula=f'IF(FO{r}=0,"",IF(COUNT({ix})=1,{ix},""))')
+        put(f"ER{r}",formula=f'IF(FO{r}=0,0,--ISNUMBER(EW{r}))')
+        for dst in ("EM","EN","EP","EX","FC"):put(f"{dst}{r}")
+        put(f"EZ{r}",formula=f'IF(ISNUMBER(EV{r}),EV{r},1E99)')
+        put(f"FP{r}",formula=f'IF(ISNUMBER(EW{r}),EW{r},-1)')
+        put(f"FQ{r}",formula=f'IF(EK{r}=0,"",IF(FO{r}=0,"Sin grupo",INDEX($FK$2:$FK$77,FO{r})))')
+        put(f"EY{r}",formula=f'IF(EK{r}=1,COUNTIFS($EK$2:$EK$8,1,$FP$2:$FP$8,">"&FP{r})+COUNTIFS($EK$2:$EK$8,1,$FP$2:$FP$8,FP{r},$EZ$2:$EZ$8,"<"&EZ{r})+COUNTIFS($EK$2:EK{r},1,$FP$2:FP{r},FP{r},$EZ$2:EZ{r},EZ{r}),"")')
+        put(f"FA{r}",formula=f'EJ{r}&" | N "&IF(ISNUMBER(EL{r}),EL{r},"N/D")&" | Ppk "&IF(ISNUMBER(EV{r}),TEXT(EV{r},"0.00"),"N/D")&" | Pp "&IF(ISNUMBER(EU{r}),TEXT(EU{r},"0.00"),IF(FQ{r}="Unilateral: Pp N/A","N/A","N/D"))&" | "&IF(ISNUMBER(EW{r}),EW{r}&" fuera","Fuera N/D")&CHAR(10)&"Media "&IF(ISNUMBER(ES{r}),TEXT(ES{r},"0.0000"),"N/D")&" | s "&IF(ISNUMBER(ET{r}),TEXT(ET{r},"0.0000"),"N/D")&" mm | "&FQ{r}')
+    for a,f in {
+        "FB2":'IF(ISNUMBER(S12),S12,"")',
+        "FB3":'IF(ISNUMBER(V12),V12,"")',
+        "FB6":'SUM(EK2:EK8)-COUNT(EV2:EV8)',
+        "FB8":'IF(FB11=0,"Seleccione una línea y característica con datos.",IF(FB6>0,"Sin Ppk: "&FB6&"/"&FB11&" | N<2: "&COUNTIF(FQ2:FQ8,"N menor de 2")&" | s=0: "&COUNTIF(FQ2:FQ8,"Desv. est. cero")&" | límites/datos: "&(FB6-COUNTIF(FQ2:FQ8,"N menor de 2")-COUNTIF(FQ2:FQ8,"Desv. est. cero"))&". ",IF(FB5>0,FB5&" mediciones fuera. ",""))&IF(ISNUMBER(FB4),IF(FB4<1.33,"Revisar centrado y dispersión.","Confirmar estabilidad."),"Ver motivos en Top 2."))',
+        "E37":'IF(ISNUMBER(FB2),"Ppk  "&TEXT(FB2,"0.00"),"Ppk  N/D")',
+        "E38":'IF(ISNUMBER(FB3),"Pp  "&TEXT(FB3,"0.00"),IF(OR(BF3="Concentricity",BF3="Cylindricity",BF3="Parallelism",BF3="Roundness",BF3="Runout"),"Pp  N/A (unilateral)","Pp  N/D"))',
+        "E39":'IF(FB11=0,"Sin selección",COUNT(EV2:EV8)&"/"&FB11&" apoyos con Ppk")',
+        "FF2":'IF(ISNUMBER(FB4),MAX(0,MIN(2.90,FB4-0.05)),0)',
+        "FF3":'IF(ISNUMBER(FB4),0.10,0)',
+        "FB10":'CHOOSE(FB7+1,"NO EVALUABLE · VERIFICAR DATOS","CRÍTICO · CONTENER Y AJUSTAR","OPERACIÓN CONDICIONADA","OPERACIÓN BAJO MONITOREO","CAPACIDAD FAVORABLE · VERIFICAR ESTABILIDAD")',
+    }.items():put(a,formula=f)
+    put("A44","TOP 2 · APOYOS PRIORITARIOS (mm)")
+    # Reuse native styles and establish distinct cards without changing neighbouring panels.
+    specs=[("E35:G36","102638","FFFFFF",25),("E37:G37","142D43","32B8F2",11),
+           ("E38:G38","142D43","32B8F2",10),("E39:G39","102638","B6C9D9",9),
+           ("A42:G43","142D43","E4F6FC",9),("A45:G46","142D43","E4F6FC",9),
+           ("A47:G48","102638","E4F6FC",9)]
+    fonts,fills,xfs=(styles.find(q(t)) for t in ("fonts","fills","cellXfs"))
+    for ref,bg,fg,size in specs:
+        a,b=ref.split(":")
+        c1,r1=re.match(r"([A-Z]+)(\d+)",a).groups()
+        c2,r2=re.match(r"([A-Z]+)(\d+)",b).groups()
+        xf=deepcopy(xfs[int(cells[a].get("s"))])
+        font=deepcopy(fonts[int(xf.get("fontId"))])
+        font.find(q("sz")).set("val",str(size))
+        color=font.find(q("color"))
+        if color is None:color=E.SubElement(font,q("color"))
+        color.attrib.clear();color.set("rgb","FF"+fg)
+        fonts.append(font);xf.set("fontId",str(len(fonts)-1))
+        fill=E.SubElement(fills,q("fill"))
+        pat=E.SubElement(fill,q("patternFill"),patternType="solid")
+        E.SubElement(pat,q("fgColor"),rgb="FF"+bg);E.SubElement(pat,q("bgColor"),indexed="64")
+        xf.set("fillId",str(len(fills)-1))
+        xf.set("applyFill","1");xf.set("applyFont","1");xf.set("applyAlignment","1")
+        align=xf.find(q("alignment"))
+        if align is None:align=E.SubElement(xf,q("alignment"))
+        align.set("wrapText","1");align.set("vertical","center")
+        xfs.append(xf)
+        for c in range(column_index_from_string(c1),column_index_from_string(c2)+1):
+            for r in range(int(r1),int(r2)+1):
+                addr=get_column_letter(c)+str(r)
+                if addr not in cells:put(addr)
+                cells[addr].set("s",str(len(xfs)-1))
+    for group in (fonts,fills,xfs):group.set("count",str(len(group)))
+
 def build_page(base, styles, records, data, selected, lines, n):
     page=design("sheet.xml")
     offsets=merge_styles(styles)
@@ -186,12 +272,10 @@ def build_page(base, styles, records, data, selected, lines, n):
     for line_i,line in enumerate(("Línea 1","Línea 2")):
         for i,(p,c) in enumerate(slots,2+38*line_i):
             found=[(lo,hi,v) for (l,a,ch,lo,hi),v in groups.items() if (l,a,ch)==(line,p,c)]
-            pp=ppk=None
-            if len(found)==1:
-                lo,hi,v=found[0]
-                if lo==0 and c not in ("Diametro","Taper"):lo=None
-                pp,ppk=capability(v,lo,hi)
-            for col,v in zip(("AN","AO","AP","AQ","AR"),(line,p,c,ppk,pp)):put(col+str(i),v)
+            pp,ppk,count,avg,spread,out,reason,lo,hi=describe_capacity(found,c)
+            for col,v in zip(("AN","AO","AP","AQ","AR","FG","FH","FI","FJ","FK","FL","FM","FN"),
+                             (line,p,c,ppk,pp,count,avg,spread,out,reason,lo,hi,line+"|"+p+"|"+c)):
+                put(col+str(i),v)
     for i,p in enumerate(APOYO_IDS,2):put("BJ"+str(i),p)
     for i,c in enumerate(("Concentricity","Diametro","Roundness","Runout 0.03","Taper","Cylindricity","Parallelism","Runout 0.05"),2):put("CA"+str(i),c);put("CL"+str(i),1.33)
     for i,(s,v) in enumerate(zip(("No correr","Condicionada","Monitoreo","Normal","Oculto"),(1,.33,.34,1.33,3)),2):put("FD"+str(i),s);put("FE"+str(i),v)
@@ -222,6 +306,7 @@ def build_page(base, styles, records, data, selected, lines, n):
                 old=re.sub(r'\b('+xx+'|'+yy+r')\d+',lambda m:m[1]+str(r),old)
                 put(f"{c}{j}",formula=old)
     histogram_cards(page,styles,put,cells,n)
+    capacity_panel(page,styles,put,cells)
     for row in list(sd):sd.remove(row)
     for r,row in sorted(rows.items()):
         children=sorted(list(row),key=lambda c:column_index_from_string(re.match("[A-Z]+",c.get("r"))[0]))
@@ -234,6 +319,14 @@ def build_page(base, styles, records, data, selected, lines, n):
 
 def chart_part(i,n):
     chart=design(f"chart{i}.xml")
+    if i==5:
+        C="http://schemas.openxmlformats.org/drawingml/2006/chart"
+        manual=E.SubElement(chart.find(".//{*}layout"),"{"+C+"}manualLayout")
+        for k,v in (("layoutTarget","inner"),("xMode","edge"),("yMode","edge"),("x","0.01"),("y","0.01"),("w","0.98"),("h","0.98")):
+            E.SubElement(manual,"{"+C+"}"+k,val=v)
+        chart.find(".//{*}holeSize").set("val","27")
+        colors=chart.xpath("//*[local-name()='doughnutChart']/*[local-name()='ser'][2]//*[local-name()='srgbClr']")
+        for node,color in zip(colors,("F04458","FF963B","F7D24E","10C7A0")):node.set("val",color)
     if i in (2,3):
         for labels in chart.xpath("//*[local-name()='dLbls']"):
             labels.getparent().remove(labels)
