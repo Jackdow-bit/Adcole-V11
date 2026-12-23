@@ -15,6 +15,45 @@ S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 def q(tag): return "{"+S+"}"+tag
 def design(name): return E.parse(str(DESIGN/name)).getroot()
 
+# One palette for all Apoyos capability displays. The latest user correction
+# makes the 1.33–<1.66 interval green, not amber. Keep the existing cut points.
+# Ordered low to high: (lower, upper, dark base, bright tip).
+CAPACITY_BANDS = (
+    (None, 1.33, "98263B", "F05265"),
+    (1.33, 1.66, "176C46", "55D88D"),
+    (1.66, 3, "087B5F", "1DDF9F"),
+    (3, None, "126B43", "36C879"),
+)
+
+def band_formula(ref, band):
+    lo,hi,_,_=band
+    parts=[f"ISNUMBER({ref})"]
+    if lo is not None:parts.append(f"{ref}>={lo}")
+    if hi is not None:parts.append(f"{ref}<{hi}")
+    return "AND("+",".join(parts)+")"
+
+def add_cf(page, styles, ref, formula, *, fg=None, bg=None, edge=None):
+    dxfs=styles.find(q("dxfs"))
+    dxf=E.SubElement(dxfs,q("dxf"))
+    if fg:E.SubElement(E.SubElement(dxf,q("font")),q("color"),rgb="FF"+fg)
+    if bg:
+        pat=E.SubElement(E.SubElement(dxf,q("fill")),q("patternFill"))
+        E.SubElement(pat,q("bgColor"),rgb="FF"+bg)
+    if edge:
+        border=E.SubElement(dxf,q("border"))
+        for side in ("left","right","top","bottom"):
+            E.SubElement(E.SubElement(border,q(side),style="thin"),q("color"),rgb="FF"+edge)
+    dxfs.set("count",str(len(dxfs)))
+    existing=page.findall(q("conditionalFormatting"))
+    group=next((x for x in existing if x.get("sqref")==ref),None)
+    if group is None:
+        group=E.Element(q("conditionalFormatting"),sqref=ref)
+        if existing:page.insert(page.index(existing[-1])+1,group)
+        else:page.insert(page.index(page.find(q("mergeCells")))+1,group)
+    priority=max([0]+[int(x.get("priority")) for x in page.xpath("//*[local-name()='cfRule']")])+1
+    rule=E.SubElement(group,q("cfRule"),type="expression",dxfId=str(len(dxfs)-1),priority=str(priority),stopIfTrue="1")
+    E.SubElement(rule,q("formula")).text=formula
+
 def merge_styles(styles):
     original=design("styles.xml")
     offsets={}
@@ -76,25 +115,38 @@ def histogram_cards(page, styles, put, cells, n):
         E.SubElement(pat,q("fgColor"),rgb="FF"+bg);E.SubElement(pat,q("bgColor"),indexed="64")
         border=E.SubElement(borders,q("border"))
         for side in ("left","right","top","bottom"):
-            E.SubElement(E.SubElement(border,q(side),style="thin"),q("color"),rgb="FF"+edge)
+            item=E.SubElement(border,q(side))
+            if edge:
+                item.set("style","thin")
+                E.SubElement(item,q("color"),rgb="FF"+edge)
         E.SubElement(border,q("diagonal"))
         xf=E.SubElement(xfs,q("xf"),numFmtId="0",fontId=str(len(fonts)-1),fillId=str(len(fills)-1),
                         borderId=str(len(borders)-1),xfId="0",applyFont="1",applyFill="1",applyBorder="1",applyAlignment="1")
         E.SubElement(xf,q("alignment"),horizontal="center",vertical="center",wrapText="1")
         for group in (fonts,fills,borders,xfs):group.set("count",str(len(group)))
         return str(len(xfs)-1)
-    limit=card_style("41232E","FFFFFF","F15C69")
+    # The inactive cell has exactly the dashboard's underlying fill and no
+    # outline. A real numeric limit activates the small card via native CF.
+    xfs=styles.find(q("cellXfs"))
+    base_fill=styles.find(q("fills"))[int(xfs[int(cells["Q15"].get("s"))].get("fillId"))]
+    background=base_fill.find(".//"+q("fgColor")).get("rgb")[-6:]
+    limit=card_style(background,"FFFFFF",None,8)
     stat=card_style("142D43","32B8F2","365D78")
     note=card_style("0B1C2B","B6C9D9","294153",8)
     for left,right,ref,style in (("Q","R","BW18",limit),("S","T","BW19",stat),
                                   ("U","V","BW20",stat),("W","X","BW21",limit)):
         put(left+"15",formula=ref)
+        last=15 if style==limit else 16
         for col in (left,right):
-            for row in (15,16):
+            for row in range(15,last+1):
                 a=col+str(row)
                 if a!=left+"15":put(a)
                 cells[a].set("s",style)
-        merge(f"{left}15:{right}16")
+        area=f"{left}15:{right}{last}"
+        merge(area)
+        if style==limit:
+            bound="BF8" if ref=="BW18" else "BF9"
+            add_cf(page,styles,area,f"ISNUMBER(${bound[:2]}${bound[2:]})",bg="41232E",edge="F15C69")
     # Keep true specification lines and full-population statistics. Focus only
     # the plot when Tukey fences detect extreme tails in a sufficiently large
     # sample. Include the actual mean and every applicable specification.
@@ -112,6 +164,8 @@ def histogram_cards(page, styles, put, cells, n):
         "BF21":f'IF(BF6=1,SUMPRODUCT(--ISNUMBER({data}),--({data}<BF15)),0)',
         "BF22":f'IF(BF6=1,SUMPRODUCT(--ISNUMBER({data}),--({data}>BF16)),0)',
         "BW20":'IF(ISNUMBER(BF10),"DESV. EST."&CHAR(10)&IF(ISNUMBER(BF11),TEXT(BF11,"0.0000"),"N/D"),"")',
+        "BW18":'IF(ISNUMBER(BF8),"LIE "&TEXT(BF8,"0.0000"),"")',
+        "BW21":'IF(ISNUMBER(BF9),"LSE "&TEXT(BF9,"0.0000"),"")',
     }.items():put(a,formula=f)
     for row in range(2,18):
         lower="$BF$15" if row==2 else f"BU{row-1}"
@@ -128,7 +182,9 @@ def histogram_cards(page, styles, put, cells, n):
     # The profile uses a separate fixed sidebar for the two limit values.
     for addr,ref in (("P16","BW25"),("P27","BW24")):
         put(addr,formula=ref);cells[addr].set("s",limit)
-        cells["P"+str(int(addr[1:])+1)].set("s",limit)
+        endaddr="P"+str(int(addr[1:])+1)
+        cells[endaddr].set("s",limit)
+        add_cf(page,styles,addr+":"+endaddr,"ISNUMBER($BF$9)" if ref=="BW25" else "ISNUMBER($BF$8)",bg="41232E",edge="F15C69")
 
 def drawing_part():
     drawing=design("drawing.xml")
@@ -185,13 +241,12 @@ def capacity_panel(page, styles, put, cells):
         "FB2":'IF(ISNUMBER(S12),S12,"")',
         "FB3":'IF(ISNUMBER(V12),V12,"")',
         "FB6":'SUM(EK2:EK8)-COUNT(EV2:EV8)',
-        "FB8":'IF(FB11=0,"Seleccione una línea y característica con datos.",IF(FB6>0,"Sin Ppk: "&FB6&"/"&FB11&" | N<2: "&COUNTIF(FQ2:FQ8,"N menor de 2")&" | s=0: "&COUNTIF(FQ2:FQ8,"Desv. est. cero")&" | límites/datos: "&(FB6-COUNTIF(FQ2:FQ8,"N menor de 2")-COUNTIF(FQ2:FQ8,"Desv. est. cero"))&". ",IF(FB5>0,FB5&" mediciones fuera. ",""))&IF(ISNUMBER(FB4),IF(FB4<1.33,"Revisar centrado y dispersión.","Confirmar estabilidad."),"Ver motivos en Top 2."))',
+        "FB8":'IF(FB11=0,"Seleccione una línea y característica con datos.",IF(FB6>0,"Sin Ppk: "&FB6&"/"&FB11&" | N<2: "&COUNTIF(FQ2:FQ8,"N menor de 2")&" | s=0: "&COUNTIF(FQ2:FQ8,"Desv. est. cero")&" | límites/datos: "&(FB6-COUNTIF(FQ2:FQ8,"N menor de 2")-COUNTIF(FQ2:FQ8,"Desv. est. cero"))&". ","")&IF(FB5>0,FB5&" mediciones fuera. Contener y revisar. ",IF(ISNUMBER(FB4),IF(FB4<1.33,"Revisar centrado y dispersión.","Confirmar estabilidad."),"Ver motivos en Top 2.")))',
         "E37":'IF(ISNUMBER(FB2),"Ppk  "&TEXT(FB2,"0.00"),"Ppk  N/D")',
         "E38":'IF(ISNUMBER(FB3),"Pp  "&TEXT(FB3,"0.00"),IF(OR(BF3="Concentricity",BF3="Cylindricity",BF3="Parallelism",BF3="Roundness",BF3="Runout"),"Pp  N/A (unilateral)","Pp  N/D"))',
         "E39":'IF(FB11=0,"Sin selección",COUNT(EV2:EV8)&"/"&FB11&" apoyos con Ppk")',
-        "FF2":'IF(ISNUMBER(FB4),MAX(0,MIN(2.90,FB4-0.05)),0)',
-        "FF3":'IF(ISNUMBER(FB4),0.10,0)',
-        "FB10":'CHOOSE(FB7+1,"NO EVALUABLE · VERIFICAR DATOS","CRÍTICO · CONTENER Y AJUSTAR","OPERACIÓN CONDICIONADA","OPERACIÓN BAJO MONITOREO","CAPACIDAD FAVORABLE · VERIFICAR ESTABILIDAD")',
+        "FB7":'IF(NOT(ISNUMBER(FB4)),0,IF(FB4<1.33,1,IF(OR(FB5>0,FB6>0),2,IF(FB4<1.66,3,4))))',
+        "FB10":'CHOOSE(FB7+1,"NO EVALUABLE · VERIFICAR DATOS","BAJO OBJETIVO · CONTENER Y AJUSTAR","ALERTA DIMENSIONAL / COBERTURA INCOMPLETA","OBJETIVO CUMPLIDO · MONITOREAR","CAPACIDAD FAVORABLE · VERIFICAR ESTABILIDAD")',
     }.items():put(a,formula=f)
     put("A44","TOP 2 · APOYOS PRIORITARIOS (mm)")
     # Reuse native styles and establish distinct cards without changing neighbouring panels.
@@ -226,6 +281,38 @@ def capacity_panel(page, styles, put, cells):
                 if addr not in cells:put(addr)
                 cells[addr].set("s",str(len(xfs)-1))
     for group in (fonts,fills,xfs):group.set("count",str(len(group)))
+
+    # Numerical classification is independent of the operational alert.
+    for cf in list(page.findall(q("conditionalFormatting"))):
+        if cf.get("sqref") in ("S12","V12","E35 A41"):page.remove(cf)
+    for addr,source in (("S12","$S$12"),("V12","$V$12"),("E35","$FB$4"),
+                        ("E37","$FB$2"),("E38","$FB$3")):
+        for band in CAPACITY_BANDS:
+            add_cf(page,styles,addr,band_formula(source,band),fg=band[3])
+    for status,fg in enumerate(("B6C9D9","F05265","FF9646","55D88D","1DDF9F")):
+        add_cf(page,styles,"A41",f"$FB$7={status}",fg=fg)
+    # The bar chart uses the same four mutually exclusive bands as the cells.
+    for r in range(2,10):
+        for col,band in zip(("CK","CJ","CI","CH"),CAPACITY_BANDS):
+            put(f"{col}{r}",formula=f'IF({band_formula(f"CG{r}",band)},CG{r},NA())')
+    # Six slices: only one colored slice is nonzero, the remainder is dark,
+    # and the final transparent slice occupies the lower semicircle.
+    for r,band in enumerate(CAPACITY_BANDS,2):
+        put(f"FF{r}",formula=f'IF({band_formula("$FB$4",band)},MAX(0,MIN(3,$FB$4)),0)')
+    put("FF6",formula="3-SUM(FF2:FF5)")
+    put("FF7",3)
+    for r,label in enumerate(("Bajo objetivo","Objetivo","Favorable","Superior","Restante","Oculto"),2):put(f"FD{r}",label)
+    put("E34","ÍNDICE CRÍTICO · ESCALA 0–3")
+    # Keep the exact original legend positions, recolor their native fonts.
+    labels=("< 1.33","1.33–<1.66","1.66–<3","≥ 3")
+    for addr,i in zip(("A40","C40","E40","G40","N48","L48","J48","H48"),(0,1,2,3,0,1,2,3)):
+        put(addr,("■ " if addr.endswith("48") else "")+labels[i])
+        xf=deepcopy(xfs[int(cells[addr].get("s"))])
+        font=deepcopy(fonts[int(xf.get("fontId"))])
+        color=font.find(q("color"));color.attrib.clear();color.set("rgb","FF"+CAPACITY_BANDS[i][3])
+        fonts.append(font);xf.set("fontId",str(len(fonts)-1));xfs.append(xf)
+        cells[addr].set("s",str(len(xfs)-1))
+    for group in (fonts,xfs):group.set("count",str(len(group)))
 
 def build_page(base, styles, records, data, selected, lines, n):
     page=design("sheet.xml")
@@ -321,12 +408,39 @@ def chart_part(i,n):
     chart=design(f"chart{i}.xml")
     if i==5:
         C="http://schemas.openxmlformats.org/drawingml/2006/chart"
+        A="http://schemas.openxmlformats.org/drawingml/2006/main"
+        def cq(t):return "{"+C+"}"+t
+        def aq(t):return "{"+A+"}"+t
         manual=E.SubElement(chart.find(".//{*}layout"),"{"+C+"}manualLayout")
         for k,v in (("layoutTarget","inner"),("xMode","edge"),("yMode","edge"),("x","0.01"),("y","0.01"),("w","0.98"),("h","0.98")):
             E.SubElement(manual,"{"+C+"}"+k,val=v)
-        chart.find(".//{*}holeSize").set("val","27")
-        colors=chart.xpath("//*[local-name()='doughnutChart']/*[local-name()='ser'][2]//*[local-name()='srgbClr']")
-        for node,color in zip(colors,("F04458","FF963B","F7D24E","10C7A0")):node.set("val",color)
+        chart.find(".//{*}holeSize").set("val","68")
+        donut=chart.find(".//"+cq("doughnutChart"))
+        series=donut.findall(cq("ser"))
+        donut.remove(series[0]);ser=series[1]
+        ser.find(cq("idx")).set("val","0");ser.find(cq("order")).set("val","0")
+        for point in ser.findall(cq("dPt")):ser.remove(point)
+        for idx in range(6):
+            point=E.Element(cq("dPt"))
+            E.SubElement(point,cq("idx"),val=str(idx))
+            sp=E.SubElement(point,cq("spPr"))
+            if idx<4:
+                dark,bright=CAPACITY_BANDS[idx][2:]
+                grad=E.SubElement(sp,aq("gradFill"),rotWithShape="0")
+                gs=E.SubElement(grad,aq("gsLst"))
+                for pos,color in (("0",dark),("100000",bright)):
+                    E.SubElement(E.SubElement(gs,aq("gs"),pos=pos),aq("srgbClr"),val=color)
+                E.SubElement(grad,aq("lin"),ang="0",scaled="0")
+            elif idx==4:E.SubElement(E.SubElement(sp,aq("solidFill")),aq("srgbClr"),val="263F53")
+            else:E.SubElement(sp,aq("noFill"))
+            E.SubElement(E.SubElement(sp,aq("ln")),aq("noFill"))
+            ser.insert(ser.index(ser.find(cq("cat"))),point)
+        ser.find(".//"+cq("cat")+"/"+cq("strRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FD$2:$FD$7"
+        ser.find(".//"+cq("val")+"/"+cq("numRef")+"/"+cq("f")).text="'Dashboard Apoyos'!$FF$2:$FF$7"
+    if i==4:
+        for ser,band in zip(chart.xpath("//*[local-name()='barChart']/*[local-name()='ser']")[:4],reversed(CAPACITY_BANDS)):
+            colors=ser.xpath("./*[local-name()='spPr']//*[local-name()='gs']/*[local-name()='srgbClr']")
+            for node,color in zip(colors,(band[3],band[2])):node.set("val",color)
     if i in (2,3):
         for labels in chart.xpath("//*[local-name()='dLbls']"):
             labels.getparent().remove(labels)
