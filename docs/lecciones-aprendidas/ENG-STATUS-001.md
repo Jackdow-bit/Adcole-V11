@@ -142,3 +142,7 @@ Commit 9ea36c3971179d6e0c91a99eb299e9417f80a288; rama de desarrollo y tres blobs
 
 ## ENG-V15-PALETTE-006 | 2026-12-23 | QA semáforo original
 Commit 28db14214d445edeb1015d62e1e35d162e83a16d; tres fuentes cotejadas, PR #1 head verificado, Main intacto. Seis colores confirmados por usuario: rojo, naranja, amarillo, verde claro, verde intenso, verde militar; cortes 0.67, 1.00, 1.33, 1.67, 3.00. 18 casos de bandas, ocho estadísticos y cuatro exportaciones aprobadas. Excel nativo y Streamlit QA pendientes. LA-0023. Resto de tareas y familias permanecen aplazadas.
+
+
+## ENG-V15-REPAIR-007 | 2026-12-23 | Reparación focalizada y concentración
+Commit 93eba040c03e6591b7e7ecc2f87a062eee9779a7, seis blobs cotejados, rama de desarrollo verificada. Omitir tablas vacías, resolver integración por relaciones, concentración Apoyos a seis grupos físicos (Nariz separada y apoyo 1 suma L/R). Top 2 participación y Top 5 agrupados. Regresiones de cuatro exportaciones aprobadas incluida NOK vacío; evidencia del archivo privado cotejada sin publicar mediciones. LA-0024. QA Excel/Streamlit pendiente; no extender formato a otras familias aún.
