@@ -247,6 +247,10 @@ def export_excel(db,scope,*,dashboards=True,on_warning=None,daily_report=False,d
     def structured_table(ws,headers,last_row):
         from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
         from openpyxl.worksheet.filters import AutoFilter
+        # Excel desktop repairs header-only structured tables (A1:...1).
+        # Preserve the formatted header and sheet, but create no table/filter
+        # until there is at least one actual data row.
+        if last_row<=1:return
         # Explicit columns are required for write-only worksheets.
         ref=f'A1:{get_column_letter(len(headers))}{last_row}'
         name='Tbl_'+re.sub(r'[^A-Za-z0-9_]','_',ws.title)
@@ -491,3 +495,4 @@ def point_series(db,scope,family,characteristic,element=None,limit=2500,offset=0
       measurement AS Valor,result AS Resultado,lsl AS LSL,usl AS USL,area AS Area
       FROM measurements WHERE '''+where+' ORDER BY piece,rowid LIMIT ? OFFSET ?'
     return pd.read_sql_query(sql,db,params=args+[int(limit),int(offset)]),count
+

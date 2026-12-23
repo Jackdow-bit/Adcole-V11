@@ -3,7 +3,7 @@
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
-from posixpath import dirname, basename, relpath
+from posixpath import dirname, basename, relpath, normpath, join
 from zipfile import ZipFile, ZIP_DEFLATED
 from shutil import copyfileobj
 from lxml import etree as E
@@ -857,9 +857,27 @@ def integrate(base, filename):
             drawing = f"xl/drawings/drawing{n+10}.xml"
             graph = f"xl/charts/chart{n+10}.xml"
             controls = f"xl/slicers/slicer{n}.xml"
-            table = E.fromstring(src.read(f"xl/tables/table{n}.xml"))
-            source = table.get("displayName")
-            expected = int(table.get("ref").split(":L")[1]) - 1
+            # Table IDs shift when the export omits an empty detail table.
+            # Resolve the actual sheet relationship rather than table{n}.
+            relpath_sheet=f"xl/worksheets/_rels/sheet{n}.xml.rels"
+            table_targets=[]
+            if relpath_sheet in src.namelist():
+                rels=E.fromstring(src.read(relpath_sheet))
+                table_targets=[rel.get("Target") for rel in rels
+                               if rel.get("Type")==R+"/table"]
+            if not table_targets:
+                # Missing relation is valid only for a genuinely empty sheet.
+                with src.open(f"xl/worksheets/sheet{n}.xml") as stream:
+                    it=rows(stream);next(it)
+                    if next(it,None) is not None:raise ValueError("Hoja con datos sin tabla")
+                source=None;expected=0
+            else:
+                if len(table_targets)!=1:raise ValueError("Relaciones de tabla ambiguas")
+                target=table_targets[0]
+                path=target.lstrip("/") if target.startswith("/") else normpath(join("xl/worksheets",target))
+                table=E.fromstring(src.read(path))
+                source=table.get("displayName")
+                expected=int(table.get("ref").split(":L")[1])-1
             content(ws, "worksheet")
             add(
                 wb.find("{*}sheets"),

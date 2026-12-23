@@ -27,6 +27,14 @@ CAPACITY_BANDS = (
 )
 CAPACITY_COLUMNS=("FR","FS","CK","CJ","CI","CH")
 CAPACITY_LABELS=("<0.67","0.67–<1.00","1.00–<1.33","1.33–<1.67","1.67–<3.00","≥3.00")
+PHYSICAL_SUPPORTS=(
+    ("Nariz",("Aux:G",),"R35"),
+    ("Apoyo 1",("1:A L","1:A R"),"S35:T35"),
+    ("2:C",("2:C",),"U35"),
+    ("3:D",("3:D",),"V35"),
+    ("4:E",("4:E",),"W35"),
+    ("5:B",("5:B",),"X35"),
+)
 
 def band_formula(ref, band):
     lo,hi,_,_=band
@@ -201,6 +209,63 @@ def drawing_part():
             anchor[1].find("{*}col").text="15"
     return drawing
 
+def concentration_panel(put,n,fs,styles,cells):
+    """Separate physical-support incidence counts from histogram BF17:BF22.
+
+    Per the user's explicit rule, 1:A L + 1:A R is a sum of position
+    counts, not a deduplicated count of camshafts. Same denominator for
+    Top 2 shares; Top 5 percentage uses evaluated positions per combination.
+    """
+    end=54+7*n
+    for r,(label,points,source) in enumerate(PHYSICAL_SUPPORTS,2):
+        put(f"FT{r}",label)
+        put(f"FU{r}",formula=f'IF(COUNT({source})=0,"",SUM({source}))')
+        put(f"FV{r}",formula=f'IF(AND(ISNUMBER(FU{r}),FU{r}>0),COUNTIF($FU$2:$FU$7,">"&FU{r})+COUNTIF($FU$2:FU{r},FU{r}),"")')
+    summary={
+        "FW2":"SUM(FU2:FU7)",
+        "FW3":"COUNT(FU2:FU7)",
+        "FW4":'COUNTIF(FU3:FU7,">0")',
+        "FW5":"SUM(FU3:FU7)",
+        "FW6":'IFERROR(INDEX($FU$2:$FU$7,MATCH(1,$FV$2:$FV$7,0)),0)',
+        "FW7":'IFERROR(INDEX($FU$2:$FU$7,MATCH(2,$FV$2:$FV$7,0)),0)',
+        "FW8":'IFERROR(INDEX($FT$2:$FT$7,MATCH(1,$FV$2:$FV$7,0)),"")',
+        "FW9":'IFERROR(INDEX($FT$2:$FT$7,MATCH(2,$FV$2:$FV$7,0)),"")',
+        "P36":'IF(FW3=0,"SIN DATOS",FW4&IF(FW4=1," APOYO CON RECHAZO"," APOYOS CON RECHAZO"))',
+        "P37":'IF(FW3=0,"","Nariz ("&IF(ISNUMBER(FU2),FU2&" pzas. fuera","sin datos")&")"&CHAR(10)&FW4&" apoyos ("&IF(COUNT(FU3:FU7)>0,FW5&" pzas. fuera","sin datos")&")")',
+        "T36":'IF(FW3=0,"Sin datos",IF(FW2=0,"Sin rechazos","Concentración Top 2: "&TEXT((FW6+FW7)/FW2,"0.0%")))',
+        "T37":'IF(FW2=0,"","1 · "&FW8&": "&FW6&" ("&TEXT(FW6/FW2,"0.0%")&")"&IF(FW7>0,CHAR(10)&"2 · "&FW9&": "&FW7&" ("&TEXT(FW7/FW2,"0.0%")&")",""))',
+        "P46":'IF(FW3=0,"Sin mediciones con límites aplicables.","Top 2: % del total de incidencias fuera. Top 5: % fuera / evaluadas por posición. Apoyo 1 suma L+R; no son piezas únicas del lote.")',
+    }
+    for a,f in summary.items():put(a,formula=f)
+    # Existing two-row merged cards need explicit wrap for the two lines.
+    fonts,xfs=(styles.find(q(t)) for t in ("fonts","cellXfs"))
+    for addr,size in (("P37",10),("T37",10),("P46",8)):
+        xf=deepcopy(xfs[int(cells[addr].get("s"))])
+        font=deepcopy(fonts[int(xf.get("fontId"))])
+        font.find(q("sz")).set("val",str(size))
+        fonts.append(font);xf.set("fontId",str(len(fonts)-1))
+        align=xf.find(q("alignment"))
+        if align is None:align=E.SubElement(xf,q("alignment"))
+        align.set("wrapText","1");align.set("shrinkToFit","0")
+        xf.set("applyFont","1");xf.set("applyAlignment","1")
+        xfs.append(xf);cells[addr].set("s",str(len(xfs)-1))
+    for group in (fonts,xfs):group.set("count",str(len(group)))
+    # Six physical groups × seven selectable characteristics. Keep the
+    # existing Top 5 lookup range, clear obsolete seventh position slots.
+    points_range=f"$B$55:$B${end}"
+    for i,(name,points,_) in enumerate(PHYSICAL_SUPPORTS):
+        for j,col in enumerate(("DW","DX","DY","DZ","EA","EB","EC")):
+            r=2+7*i+j
+            put(f"ED{r}",name)
+            put(f"EE{r}",formula=fs[f"EE{2+j}"])
+            for dst,condition in (("EF",'">0"'),("EG","2")):
+                counts="+".join(f'COUNTIFS({points_range},"{p}",${col}$55:${col}${end},{condition})' for p in points)
+                put(f"{dst}{r}",formula=f'IF(EE{r}="",0,{counts})')
+            put(f"EH{r}",formula=f'IF(EF{r}>0,EG{r}/EF{r},"")')
+            put(f"EI{r}",formula=f'IF(EG{r}>0,COUNTIF($EG$2:$EG$50,">"&EG{r})+COUNTIFS($EG$2:$EG$50,EG{r},$EH$2:$EH$50,">"&EH{r})+COUNTIFS($EG$2:EG{r},EG{r},$EH$2:EH{r},EH{r}),"")')
+    for r in range(44,51):
+        for col in ("ED","EE","EF","EG","EH","EI"):put(f"{col}{r}")
+
 def describe_capacity(found, char):
     """Shared population for upper KPIs and lower diagnostics."""
     values=[x for _,_,v in found for x in v]
@@ -226,7 +291,7 @@ def describe_capacity(found, char):
 
 def capacity_panel(page, styles, put, cells):
     """Reconcile V15 capacity with upper KPIs using the same dynamic group slots."""
-    E.SubElement(page.find(q("cols")),q("col"),min="163",max="175",width="15",hidden="1",customWidth="1")
+    E.SubElement(page.find(q("cols")),q("col"),min="163",max="179",width="15",hidden="1",customWidth="1")
     for r in range(2,9):
         put(f"FO{r}",formula=f'IF(EK{r}=1,IFERROR(MATCH($BF$2&"|"&EJ{r}&"|"&$BF$3,$FN$2:$FN$77,0),0),0)')
         for dst,src in (("EL","FG"),("ES","FH"),("ET","FI"),("EW","FJ"),
@@ -412,6 +477,7 @@ def build_page(base, styles, records, data, selected, lines, n):
                 put(f"{c}{j}",formula=old)
     histogram_cards(page,styles,put,cells,n)
     capacity_panel(page,styles,put,cells)
+    concentration_panel(put,n,fs,styles,cells)
     for row in list(sd):sd.remove(row)
     for r,row in sorted(rows.items()):
         children=sorted(list(row),key=lambda c:column_index_from_string(re.match("[A-Z]+",c.get("r"))[0]))

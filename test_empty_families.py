@@ -11,7 +11,7 @@ FAMILIES = ("Apoyos", "Levas", "chatter Levas", "Chatter apoyos")
 DASHBOARDS = ("Dashboard Apoyos", "Dashboard Levas", "Dashboard Chatter Levas", "Dashboard Chatter Apoyos")
 SLICER_COUNTS = (5, 6, 6, 6)
 
-def verify(book, empty, daily):
+def verify(book, empty, daily, all_ok=False):
     with ZipFile(BytesIO(book)) as z:
         assert z.testzip() is None
         names = set(z.namelist())
@@ -27,6 +27,22 @@ def verify(book, empty, daily):
                         assert dest in names, (name,dest)
         wb=xml("xl/workbook.xml")
         assert [s.get("name") for s in wb.find("{*}sheets")][-4:]==list(DASHBOARDS)
+        # No header-only structured table or its autofilter is permitted.
+        data_tables={}
+        for name in names:
+            if name.startswith("xl/tables/") and name.endswith(".xml"):
+                table=xml(name)
+                assert int(table.get("ref").split(":")[-1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))>1
+                assert table.find("{*}autoFilter").get("ref")==table.get("ref")
+                data_tables[table.get("name")]=name
+        for n,family in enumerate(FAMILIES,1):
+            source=xml(f"xl/worksheets/sheet{n}.xml")
+            key="Tbl_"+family.replace(" ","_")
+            assert (key in data_tables)==(n not in empty)
+            assert (source.find("{*}tableParts") is not None)==(n not in empty)
+        if all_ok:
+            assert "Tbl_Nok" not in data_tables
+            assert xml("xl/worksheets/sheet5.xml").find("{*}tableParts") is None
         base=8 if daily else 7
         for n in range(1,5):
             sheet=xml(f"xl/worksheets/sheet{base+n}.xml")
@@ -65,13 +81,15 @@ def run():
         seed(db,1,3)
         for n in empty:
             db.execute("DELETE FROM measurements WHERE family=?",(FAMILIES[n-1],))
+        all_ok=empty=={2,3,4}
+        if all_ok:db.execute("UPDATE measurements SET result='Ok'")
         db.execute("UPDATE pieces SET nrows=(SELECT COUNT(*) FROM measurements WHERE piece=pieces.id)")
         db.commit()
         warnings=[]
         book=backend.export_excel(db,"Acumulado",on_warning=warnings.append,daily_report=daily,daily_sample=daily)
         db.close()
         assert not warnings,warnings
-        verify(book,empty,daily)
+        verify(book,empty,daily,all_ok)
         print("PASS missing families", sorted(empty), "daily", daily)
     try:
         slicer_cache(1,"Test","Test",{}, {},1)

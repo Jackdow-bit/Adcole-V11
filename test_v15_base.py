@@ -38,6 +38,19 @@ def verify_v15(path, n, *, daily=False, line=None):
         assert "Fuera de escala" in val("Q30","f")[0].text
         assert "QUARTILE" in val("BF17","f")[0].text
         assert "QUARTILE" in val("BF18","f")[0].text
+        # Concentration must never read BF17:BF22 (histogram statistics).
+        for addr in ("P36","P37","T36","T37","P46"):
+            expr=val(addr,"f")[0].text
+            assert not re.search(r"BF(?:17|18|19|20|21|22)\b",expr)
+        assert val("FU3","f")[0].text=='IF(COUNT(S35:T35)=0,"",SUM(S35:T35))'
+        assert val("FW4","f")[0].text=='COUNTIF(FU3:FU7,">0")'
+        assert "(FW6+FW7)/FW2" in val("T36","f")[0].text
+        assert "FW6/FW2" in val("T37","f")[0].text and "FW7/FW2" in val("T37","f")[0].text
+        assert val("ED2","is")[0].find("{*}t").text=="Nariz"
+        assert val("ED9","is")[0].find("{*}t").text=="Apoyo 1"
+        for addr in ("EF9","EG9"):
+            expr=val(addr,"f")[0].text
+            assert '"1:A L"' in expr and '"1:A R"' in expr and expr.count("COUNTIFS(")==2
         for addr in ("BF21","BF22","BV2","BV17","DQ2","DQ17"):
             assert "SUMPRODUCT" in val(addr,"f")[0].text
         assert ">=$BF$15" in val("BV2","f")[0].text
