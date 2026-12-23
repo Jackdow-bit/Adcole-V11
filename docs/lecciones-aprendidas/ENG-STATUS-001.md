@@ -130,3 +130,7 @@ Commit fa27fda9d125b11b5c3f51016c9db94dbbceabfe; cuatro archivos leídos y cotej
 
 ## ENG-V15-INTEGRITY-003 | 2026-12-23 | Corrección de integridad para QA
 Commit 365e5b9c8ec0134d4b6cab35061daad805ca0496, rama feature/excel-native-pivot-dashboards. Causa de seis cachés defectuosos documentada con XLSX y log privado: familia sin registros. Conserva todas las hojas, omite objetos dinámicos inválidos únicamente para familias vacías; ajusta filtros múltiples Rechazos2. Cuatro escenarios sintéticos aprobados. Excel escritorio/Streamlit de esta revisión pendiente. LA-0020. No tocar Main ni producción.
+
+
+## ENG-V15-CAPACITY-004 | 2026-12-23 | QA focalizada Apoyos
+Commit 696ad2aad9abcff09b70995728909adf10a43dba, rama feature/excel-native-pivot-dashboards; tres fuentes cotejadas, PR #1 head verificado, Main intacto. Capacidad superior/inferior comparte estadísticas por grupo; Top 2 con N, Pp/Ppk, media, s y motivo específico; arco y tarjetas mejorados. Ocho escenarios estadísticos y cuatro regresiones de exportación aprobadas. Validación real en Excel y revisión Streamlit pendiente. Usuario aplaza reparación residual y transferencia de formato a otras familias hasta aprobación del panel. LA-0021.
