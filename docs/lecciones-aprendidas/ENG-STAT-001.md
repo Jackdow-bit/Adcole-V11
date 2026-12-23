@@ -18,3 +18,7 @@ Ppk inferior = mínimo descriptivo por característica entre apoyos evaluables d
 
 ## Aclaración | 2026-12-22 | Análisis 3, V13–V15
 Concentrado y Top 5 dimensionales usan piezas únicas fuera de límites aplicables; KPI oficiales y FTQ conservan #. Top 5 por apoyo/característica, porcentaje con denominador evaluado de esa combinación. Velocímetro V15: menor índice aplicable Pp/Ppk bilateral, Ppk unilateral, selección única de línea/característica; umbrales orientativos <1.00 crítico, 1.00 a <1.33 condicionado, 1.33 a <1.67 monitoreo, >=1.67 favorable. No modificar escala de gráfica Ppk por característica, que es distinta. Excedencias e insuficiencia de datos impiden condición normal; no equivale a liberación. Reconciliar con fuente de KPI superior antes de certificar; Top 1/2 por excedencias, menor Ppk y orden reproducible, sin inventar causas. Mantener precisión completa para clasificación y dos decimales visibles. Mejora de fuente común pendiente de implementación.
+
+
+## Aclaración de clasificación visual | 2026-12-23 | LA-0022
+El objetivo 1.33 determina color: valor 1.62 cumple y corresponde a verde. Bandas visuales unificadas: <1.33 rojo, 1.33–<1.66 verde, 1.66–<3 esmeralda, >=3 verde fuerte. Comparación sin redondear; no cambiar cálculo estadístico, población, límites, reglas de #, FTQ ni clasificación dimensional. Alerta por excedencias o cobertura incompleta separada del color numérico, no se declara liberación de producción por cumplir Pp/Ppk. Arco saturado en 3, texto muestra valor exacto incluso negativo o >3. Ausente no equivale a cero.
