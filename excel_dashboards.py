@@ -452,6 +452,19 @@ def sheet(title, axis, data, selected, detail_style, n):
     return ws
 
 
+def empty_dashboard(title, axis, detail_style, n):
+    """Keep the expected worksheet without fabricating zero measurements."""
+    ws = sheet(title, axis, [], {}, detail_style, n)
+    for child in list(ws.find("{*}sheetData")):
+        if int(child.get("r")) > 2:
+            child.getparent().remove(child)
+    for tag in ("drawing", "extLst"):
+        node = ws.find("{*}" + tag)
+        if node is not None:
+            ws.remove(node)
+    return ws
+
+
 def anchor(element, x, y, width, height):
     for corner, col, row in zip(element[:2], (x, x + width), (y, y + height)):
         corner[0].text = str(col)
@@ -497,6 +510,9 @@ def support_slicer_style(styles):
         native.append(deepcopy(child))
 
     ordinary = native.find("{" + S + "}dxfs")
+    if ordinary is None:
+        ordinary = E.Element("{" + S + "}dxfs", count="0")
+        native.insert(list(native).index(native.find("{" + S + "}cellStyles")) + 1, ordinary)
     original_dxfs = template.find("{" + S + "}dxfs")
     table_styles = native.find("{" + S + "}tableStyles")
     for source in template.find("{" + S + "}tableStyles"):
@@ -529,6 +545,8 @@ def support_slicer_style(styles):
 
 
 def slicer_cache(n, name, header, values, selected, j, sheet_base=7):
+    if not values:
+        raise ValueError("No se puede crear un cache de segmentación sin elementos")
     cache = root("slicerCacheDefinition", X)
     cache.attrib.update({"name": name, "sourceName": header})
     targets = add(cache, "pivotTables")
@@ -622,10 +640,10 @@ def rejection_pivot(n, axis, headers, books, selected, counts):
     if pages:
         fields=add(p,"pageFields",count=len(pages))
         for j in pages:
-            attrs={"fld":j,"hier":-1}
-            if j in selected: attrs["item"]=list(books[j]).index(selected[j])
-            add(fields,"pageField",**attrs)
-    add(add(p,"dataFields",count=1),"dataField",fld=8,name="Conteo de mediciones",subtotal="count",numFmtId=1)
+            # Page fields are multi-select; pivotField/items/@h is the
+            # authoritative filter, as in the Excel-saved reference.
+            add(fields,"pageField",fld=j,hier=-1)
+    add(add(p,"dataFields",count=1),"dataField",fld=8,name="Conteo de mediciones",subtotal="count",baseField=0,baseItem=0,numFmtId=1)
     add(p,"pivotTableStyleInfo",name="PivotStyleMedium2",showRowHeaders=1,showColHeaders=1,showRowStripes=0,showColStripes=0,showLastColumn=0)
     return p, active_points, active_statuses, pages
 
@@ -839,8 +857,23 @@ def integrate(base, filename):
             drawing = f"xl/drawings/drawing{n+10}.xml"
             graph = f"xl/charts/chart{n+10}.xml"
             controls = f"xl/slicers/slicer{n}.xml"
+            table = E.fromstring(src.read(f"xl/tables/table{n}.xml"))
+            source = table.get("displayName")
+            expected = int(table.get("ref").split(":L")[1]) - 1
+            content(ws, "worksheet")
+            add(
+                wb.find("{*}sheets"),
+                "sheet",
+                name=title,
+                sheetId=sheet_base + n,
+                **{RID: link(workbook, "worksheet", ws)},
+            )
+            if expected == 0:
+                # Empty families have no valid slicer items and no useful
+                # pivot view. Keep the worksheet and stable sheet IDs.
+                write(ws, empty_dashboard(title, "Apoyo" if axis == 4 else "Leva", detail_style, n))
+                continue
             for path, kind in [
-                (ws, "worksheet"),
                 (pivot_path, "pivotTable"),
                 (definition_path, "pivotCacheDefinition"),
                 (records, "pivotCacheRecords"),
@@ -849,13 +882,6 @@ def integrate(base, filename):
                 (controls, "slicer"),
             ]:
                 content(path, kind)
-            add(
-                wb.find("{*}sheets"),
-                "sheet",
-                name=title,
-                sheetId=sheet_base + n,
-                **{RID: link(workbook, "worksheet", ws)},
-            )
             add(
                 caches,
                 "pivotCache",
@@ -868,9 +894,6 @@ def integrate(base, filename):
             link(pivot_path, "pivotCacheDefinition", definition_path)
             link(definition_path, "pivotCacheRecords", records)
             link(drawing, "chart", graph)
-            table = E.fromstring(src.read(f"xl/tables/table{n}.xml"))
-            source = table.get("displayName")
-            expected = int(table.get("ref").split(":L")[1]) - 1
             lot = Lot() if n == 1 else None
             concentration = {"lot":{},"selected":{}} if n in (1, 2) else None
             v15_records = []
@@ -990,7 +1013,16 @@ def integrate(base, filename):
                 draw.append(shape)
             write(controls, design("slicers.xml") if n==1 else panel)
             write(drawing, draw)
-        parts["xl/styles.xml"] = support_slicer_style(styles)
+        if len(caches) == 0:
+            wb.remove(caches)
+        if len(slicers) == 0:
+            ext = slicers.getparent()
+            ext_list = ext.getparent()
+            ext_list.remove(ext)
+            if len(ext_list) == 0:
+                wb.remove(ext_list)
+        else:
+            parts["xl/styles.xml"] = support_slicer_style(styles)
         for p, element in parts.items():
             write(p, element)
     return result.getvalue()
