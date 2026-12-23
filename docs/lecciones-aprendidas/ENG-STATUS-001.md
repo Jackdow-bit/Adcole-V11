@@ -138,3 +138,7 @@ Commit 696ad2aad9abcff09b70995728909adf10a43dba, rama feature/excel-native-pivot
 
 ## ENG-V15-PALETTE-005 | 2026-12-23 | QA visual focalizada Apoyos
 Commit 9ea36c3971179d6e0c91a99eb299e9417f80a288; rama de desarrollo y tres blobs verificados. Paleta común Pp/Ppk, 1.62 verde, alerta dimensional independiente; arco de llenado gradual 0–3 con degradado y recuadros de límites compactos condicionales. 13 casos de bandas, ocho estadísticos y cuatro exportaciones aprobadas. Excel escritorio y Streamlit de nueva revisión pendientes. Véase LA-0022; no trasladar a otras familias todavía ni modificar Main/producción.
+
+
+## ENG-V15-PALETTE-006 | 2026-12-23 | QA semáforo original
+Commit 28db14214d445edeb1015d62e1e35d162e83a16d; tres fuentes cotejadas, PR #1 head verificado, Main intacto. Seis colores confirmados por usuario: rojo, naranja, amarillo, verde claro, verde intenso, verde militar; cortes 0.67, 1.00, 1.33, 1.67, 3.00. 18 casos de bandas, ocho estadísticos y cuatro exportaciones aprobadas. Excel nativo y Streamlit QA pendientes. LA-0023. Resto de tareas y familias permanecen aplazadas.
