@@ -26,3 +26,7 @@ El objetivo 1.33 determina color: valor 1.62 cumple y corresponde a verde. Banda
 
 ## Criterio vigente confirmado por usuario | 2026-12-23 | LA-0023
 Restaurar seis bandas originales del 18/12, reconfirmadas expresamente. Ppk/Pp <0.67 rojo #F04458; 0.67–<1.00 naranja #FF963B; 1.00–<1.33 amarillo #F7D24E; 1.33–<1.67 verde claro #86D957; 1.67–<3.00 verde intenso #16A34A; >=3.00 verde militar #6B8E23. Clasificar sin redondear. El objetivo permanece 1.33, el corte superior es 1.67 (no 1.66). Sustituye los cuatro rangos de 21/12 y LA-0022. No cambia fórmulas, límites, población, FTQ, # ni regla de alertas dimensionales. Capacidad no equivale a liberación de producción.
+
+
+## Agrupación física de concentración | 2026-12-23 | LA-0024
+Nariz=Aux:G, independiente de cinco apoyos físicos. Apoyo 1 agrega por suma posiciones 1:A L + 1:A R con el criterio explícito del usuario; 2:C, 3:D, 4:E, 5:B individuales. El resumen de apoyos afectados excluye Nariz y cuenta grupos físicos positivos, no posiciones. Top 2 por incidencias dimensionales fuera de especificación (incluyendo Nariz como grupo candidato), participación individual/conjunta sobre total de incidencias de los seis grupos. Top 5 por combinación grupo físico/característica, suma L/R tanto numerador como exposición del grupo. Una pieza puede contar en varias posiciones; no equivale a piezas únicas NOK ni al marcador # o FTQ. Mantener detalle por posición y estadística de capacidad original, no mezclar muestras L/R para Pp/Ppk. Desempate reproducible, no datos ≠ cero.
